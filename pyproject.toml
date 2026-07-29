@@ -12,7 +12,7 @@ dependencies = [
     "jinja2==3.1.5",              # заменяет самописный render_template из v1
 
     # Конфигурация
-    "pydantic==2.10.5",
+    "pydantic==2.13.4",
     "pydantic-settings==2.7.1",
 
     # База данных
