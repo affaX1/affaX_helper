@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 dependencies = [
     # API и админка
     "fastapi==0.115.6",
-    "uvicorn[standard]==0.34.0",
+    "uvicorn[standard]==0.52.0",
     "python-multipart==0.0.20",
     "jinja2==3.1.5",              # заменяет самописный render_template из v1
 
