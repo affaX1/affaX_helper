@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — affaX Publisher{% endblock %}
+
+{#
+  Общая форма создания и редактирования (§40).
+
+  Как и списки, одна на все разделы: состав полей описывается данными в
+  роутере. Иначе правка обработки ошибок или CSRF делалась бы в десяти
+  шаблонах и в одном забывалась.
+#}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ title }}</h1>
+    {% if subtitle %}<p class="muted">{{ subtitle }}</p>{% endif %}
+  </div>
+</div>
+
+{% if back_url %}<p><a class="muted" href="{{ back_url }}">← отмена</a></p>{% endif %}
+
+{% if error %}
+{# Ошибка показывается над формой и дублируется у поля: человек, который
+   листает длинную форму, должен увидеть проблему в обоих местах #}
+<div class="form-error" role="alert">
+  <b>Не сохранено.</b> {{ error }}
+</div>
+{% endif %}
+
+<form class="entity-form" method="post" action="{{ action }}"
+      {% if has_files %}enctype="multipart/form-data"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  {% for group in groups %}
+  <fieldset class="form-group">
+    <legend>{{ group.title }}</legend>
+    {% if group.hint %}<p class="muted form-hint">{{ group.hint }}</p>{% endif %}
+
+    {% for field in group.fields %}
+    <div class="form-field {% if field.name == error_field %}has-error{% endif %}">
+      <label for="f-{{ field.name }}">
+        {{ field.label }}
+        {% if field.required %}<span class="required" title="Обязательное поле">*</span>{% endif %}
+      </label>
+
+      {% if field.type == 'select' %}
+      <select id="f-{{ field.name }}" name="{{ field.name }}"
+              {% if field.required %}required{% endif %}>
+        {% if not field.required %}<option value="">— не выбрано —</option>{% endif %}
+        {% for option in field.options %}
+        <option value="{{ option.value }}"
+                {% if values.get(field.name) == option.value %}selected{% endif %}>
+          {{ option.label }}
+        </option>
+        {% endfor %}
+      </select>
+
+      {% elif field.type == 'textarea' %}
+      <textarea id="f-{{ field.name }}" name="{{ field.name }}" rows="{{ field.rows or 4 }}"
+                {% if field.required %}required{% endif %}
+                {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}
+      >{{ values.get(field.name) or '' }}</textarea>
+
+      {% elif field.type == 'checkbox' %}
+      <input type="checkbox" id="f-{{ field.name }}" name="{{ field.name }}" value="1"
+             {% if values.get(field.name) %}checked{% endif %}>
+
+      {% elif field.type == 'file' %}
+      <input type="file" id="f-{{ field.name }}" name="{{ field.name }}"
+             {% if field.accept %}accept="{{ field.accept }}"{% endif %}
+             {% if field.required %}required{% endif %}>
+
+      {% else %}
+      <input type="{{ field.type or 'text' }}" id="f-{{ field.name }}" name="{{ field.name }}"
+             value="{{ values.get(field.name) if values.get(field.name) is not none else '' }}"
+             {% if field.required %}required{% endif %}
+             {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}
+             {% if field.maxlength %}maxlength="{{ field.maxlength }}"{% endif %}
+             {% if field.step %}step="{{ field.step }}"{% endif %}
+             autocomplete="off">
+      {% endif %}
+
+      {% if field.name == error_field and error %}
+      <p class="field-error">{{ error }}</p>
+      {% elif field.hint %}
+      <p class="field-hint muted">{{ field.hint }}</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+
+  <div class="form-actions">
+    <button class="btn primary" type="submit">{{ submit_label or 'Сохранить' }}</button>
+    {% if back_url %}<a class="btn" href="{{ back_url }}">Отмена</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

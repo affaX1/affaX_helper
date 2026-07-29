@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <a class="btn btn-sm btn-ghost" href="/" aria-label="Назад к проектам">← Назад</a>
+  <h1>{{ project.name }}</h1>
+  <div class="sub mono">{{ project.key }} · {{ project.package_name }}</div>
+  <div class="spacer"></div>
+  <span class="status st-{{ project.status.value }}">{{ project.status.value }}</span>
+</div>
+
+{% if not project.keystore %}
+<div class="note note-err">
+  У проекта нет ключа подписи — собрать приложение не получится.
+  Импортируй существующий ключ в разделе ниже.
+</div>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head">
+    Новая сборка
+    <div class="spacer"></div>
+    <span class="note-inline">
+      последняя собранная версия:
+      <b class="mono">{{ last_built_version or 'нет' }}</b>
+    </span>
+  </div>
+  <div class="panel-body">
+    <form class="form" method="post" action="/api/builds" enctype="multipart/form-data">
+      <input type="hidden" name="project_id" value="{{ project.id }}">
+
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">ZIP Flutter-проекта</span>
+          <input type="file" name="project_zip" accept=".zip" required>
+          <span class="hint">Проект в корне архива или внутри одной папки.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Логотип PNG</span>
+          <input type="file" name="logo" accept=".png,image/png">
+          <span class="hint">Необязательно. Из него соберутся иконки всех плотностей и Play-иконка 512×512.</span>
+        </div>
+      </div>
+
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Версия</span>
+          <input class="mono" name="version_name" placeholder="{{ project.version_name }} — оставить"
+                 pattern="\d+\.\d+\.\d+">
+          <span class="hint">Пусто — версия не меняется.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">version_code</span>
+          <input class="mono" type="number" name="version_code" min="1"
+                 placeholder="{{ next_version_code }} — автоматически">
+          <span class="hint">Пусто — <b>{{ next_version_code }}</b>. Play принимает только возрастающие значения.</span>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit" {% if not project.keystore %}disabled{% endif %}>
+          Собрать APK и AAB
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    Ключ подписи
+    <div class="spacer"></div>
+    <button class="btn btn-sm btn-ghost" type="button" id="toggle-replace">
+      {% if project.keystore %}Заменить ключ{% else %}Импортировать ключ{% endif %}
+    </button>
+  </div>
+
+  {% if project.keystore %}
+  <div class="panel-body">
+    <dl class="kv">
+      <dt>Alias</dt><dd>{{ project.keystore.alias }}</dd>
+      <dt>SHA-256</dt><dd>{{ project.keystore.sha256_fingerprint or '—' }}</dd>
+      <dt>Действителен до</dt><dd>{{ project.keystore.valid_until | human_time }}</dd>
+      <dt>Файл</dt><dd>{{ project.keystore.file_path }}</dd>
+      <dt>Пароль</dt>
+      <dd>
+        <div class="secret">
+          <span id="secret-box" class="secret-value">скрыт</span>
+          <button class="btn btn-sm" type="button" id="reveal">Показать</button>
+        </div>
+      </dd>
+    </dl>
+  </div>
+  {% endif %}
+
+  <div class="panel-body" id="replace-pane" hidden>
+    <div class="note note-warn" style="margin: 0 0 18px">
+      Замена ключа у опубликованного приложения ломает обновления: Play принимает
+      только ту подпись, которой подписан первый релиз. Меняй, только если знаешь зачем.
+    </div>
+    <form class="form" method="post" action="/api/projects/{{ project.id }}/keystore"
+          enctype="multipart/form-data">
+      <div class="field-grid one">
+        <div class="field">
+          <span class="lbl">Файл keystore</span>
+          <input type="file" name="keystore_file" accept=".jks,.keystore,.p12,.pfx" required>
+          <span class="hint">Пароль проверяется настоящим keytool до сохранения.</span>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Пароль хранилища</span>
+          <input class="mono" type="password" name="store_password" required autocomplete="off">
+          <span class="hint">storePassword из key.properties.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Пароль ключа</span>
+          <input class="mono" type="password" name="key_password" autocomplete="off"
+                 placeholder="как у хранилища">
+          <span class="hint">Пусто — совпадает с паролем хранилища. Так устроен PKCS12.</span>
+        </div>
+      </div>
+      <div class="field-grid one">
+        <div class="field">
+          <span class="lbl">Alias ключа</span>
+          <input class="mono" name="keystore_alias" value="upload" maxlength="64">
+          <span class="hint">Должен совпадать с тем, что внутри файла.</span>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Импортировать ключ</button>
+        <button class="btn btn-ghost" type="button" id="cancel-replace">Отмена</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    Сборки <span class="count">{{ jobs|length }}</span>
+    <div class="spacer"></div>
+    <span class="note-inline">{{ artifact_count | plural('артефакт', 'артефакта', 'артефактов') }}</span>
+  </div>
+
+  {% if jobs %}
+    {# Последняя сборка раскрыта, прошлые свёрнуты: <details> делает это
+       нативно — без JS, с работающей клавиатурой и поиском по странице #}
+    {% for j in jobs %}
+    <details class="build" {% if loop.first %}open{% endif %}>
+      <summary class="build-head">
+        <span class="build-caret" aria-hidden="true"></span>
+        <span class="mono faint">#{{ j.id }}</span>
+        <b class="mono build-version">{{ j.version_name or '—' }}+{{ j.version_code or '—' }}</b>
+        <span class="status st-{{ j.status.value }}">{{ j.status.value }}</span>
+        <span class="faint build-meta">
+          {{ j.created_at | human_time }}
+          {%- if j.started_at and j.finished_at %} · {{ j.started_at | duration(j.finished_at) }}{% endif %}
+          {%- if j.artifacts %} · {{ j.artifacts|length | plural('файл', 'файла', 'файлов') }}{% endif %}
+        </span>
+        <div class="spacer"></div>
+        <a class="btn btn-sm btn-ghost" href="/jobs/{{ j.id }}?next=/projects/{{ project.id }}">Лог</a>
+      </summary>
+
+      {% if j.artifacts %}
+      <table class="build-files">
+        <tbody>
+          {% for a in j.artifacts|sort(attribute='kind.value') %}
+          <tr>
+            <td class="mono dim" style="width: 130px">{{ a.kind.value }}</td>
+            <td class="mono">{{ a.filename }}</td>
+            <td class="num" style="width: 100px">{{ a.size_bytes | human_size }}</td>
+            <td class="faint nowrap" style="width: 110px">
+              {% if a.drive_file_id %}Drive{% elif a.local_path %}локально{% else %}удалён{% endif %}
+            </td>
+            <td class="nowrap" style="width: 110px; text-align: right">
+              {% if a.local_path %}
+              <a class="btn btn-sm" href="/api/builds/{{ j.id }}/artifacts/{{ a.kind.value }}">Скачать</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="build-empty">
+        {% if j.status.value == 'failed' %}
+          Сборка упала — файлов нет. {{ j.message or '' }}
+        {% elif j.status.value in ('queued', 'running') %}
+          Сборка идёт, файлы появятся по завершении.
+        {% else %}
+          Файлов нет.
+        {% endif %}
+      </div>
+      {% endif %}
+    </details>
+    {% endfor %}
+  {% else %}
+  <div class="empty"><p>Сборок ещё не было — загрузи ZIP выше.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const replacePane = document.getElementById('replace-pane');
+  document.getElementById('toggle-replace').addEventListener('click', () => {
+    replacePane.hidden = !replacePane.hidden;
+    if (!replacePane.hidden) replacePane.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  const cancelBtn = document.getElementById('cancel-replace');
+  if (cancelBtn) cancelBtn.addEventListener('click', () => { replacePane.hidden = true; });
+
+  const revealBtn = document.getElementById('reveal');
+  if (revealBtn) {
+    revealBtn.addEventListener('click', async () => {
+      revealBtn.disabled = true;
+      try {
+        const res = await fetch('/api/projects/{{ project.id }}/reveal-key', { method: 'POST' });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        const box = document.getElementById('secret-box');
+        box.textContent = data.store_password;
+        revealBtn.textContent = 'Скроется через 60 с';
+        // Пароль не должен оставаться на экране без присмотра
+        setTimeout(() => {
+          box.textContent = 'скрыт';
+          revealBtn.textContent = 'Показать';
+          revealBtn.disabled = false;
+        }, 60000);
+      } catch (err) {
+        alert('Не удалось получить пароль: ' + err.message);
+        revealBtn.disabled = false;
+      }
+    });
+  }
+</script>
+{% endblock %}

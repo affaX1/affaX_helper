@@ -1,0 +1,14 @@
+# Обновления зависимостей. §37.3 требует проверять зависимости на
+# уязвимости еженедельно; dependabot дополняет pip-audit тем, что не только
+# сообщает о проблеме, но и предлагает готовый pull request.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

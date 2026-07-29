@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">Состояние платформы по разделу §7 технического задания</p>
+  </div>
+</div>
+
+<section class="metrics">
+  {% for group in metric_groups %}
+  <div class="metric-group">
+    <h2>{{ group.title }}</h2>
+    <div class="metric-row">
+      {% for metric in group.metrics %}
+      <div class="metric {% if metric.accent %}metric-{{ metric.accent }}{% endif %}">
+        <div class="metric-value">{{ metric.value }}</div>
+        <div class="metric-label">{{ metric.label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="panel">
+  <h2>Требуют внимания</h2>
+  {% if attention %}
+  <ul class="alerts">
+    {% for item in attention %}
+    <li class="alert alert-{{ item.severity }}">
+      <span class="alert-kind">{{ item.kind }}</span>
+      <span class="alert-message">{{ item.message }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Ничего не требует внимания. Пороги настраиваются в разделе «Настройки».</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Последние события</h2>
+  {% if recent_events %}
+  <table class="grid compact">
+    <thead><tr><th>Время</th><th>Событие</th><th>Объект</th></tr></thead>
+    <tbody>
+      {% for event in recent_events %}
+      <tr>
+        <td class="muted">{{ event.ts[:19] | replace('T', ' ') if event.ts else '—' }}</td>
+        <td>{{ event.event_type }}</td>
+        <td class="muted">
+          {{ event.entity_type or '' }}{% if event.entity_id %} #{{ event.entity_id }}{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">Событий пока нет.</p>
+  {% endif %}
+</section>
+{% endblock %}

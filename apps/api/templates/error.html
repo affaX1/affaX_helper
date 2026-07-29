@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} — affaX Publisher{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">Ошибка {{ code }}</div>
+  <div class="empty">
+    <p>{{ message }}</p>
+    <a class="btn" href="/">К проектам</a>
+  </div>
+</section>
+{% endblock %}

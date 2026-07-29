@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — affaX Publisher{% endblock %}
+
+{#
+  Общий шаблон списка для всех разделов реестра (§40).
+
+  Один шаблон на семь разделов, а не семь почти одинаковых: колонки и ссылки
+  описываются данными в роутере. Копия на каждый раздел означала бы, что
+  правка пагинации или пустого состояния делается семь раз и в одном месте
+  забывается.
+#}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ subtitle }}</p>
+  </div>
+  {% if create_url %}
+  <a class="btn primary" href="{{ create_url }}">Добавить</a>
+  {% endif %}
+</div>
+
+<form class="filters" method="get">
+  <input type="search" name="query" value="{{ query or '' }}"
+         placeholder="{{ search_placeholder or 'Поиск' }}" autocomplete="off">
+  {% for filter in filters %}
+  <select name="{{ filter.name }}">
+    <option value="">{{ filter.label }}</option>
+    {% for option in filter.options %}
+    <option value="{{ option }}" {% if filter.value == option %}selected{% endif %}>
+      {{ option }}
+    </option>
+    {% endfor %}
+  </select>
+  {% endfor %}
+  <button class="btn" type="submit">Найти</button>
+</form>
+
+{% if items %}
+<table class="grid">
+  <thead>
+    <tr>{% for column in columns %}<th>{{ column.label }}</th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      {% for column in columns %}
+      <td>
+        {% if loop.first and detail_url %}
+        <a href="{{ detail_url }}/{{ item['id'] }}">{{ item[column.key] or '—' }}</a>
+        {% elif column.kind == 'status' %}
+        <span class="pill pill-{{ item[column.key] }}">{{ item[column.key] or '—' }}</span>
+        {% else %}
+        {{ item[column.key] if item[column.key] not in (None, '') else '—' }}
+        {% endif %}
+      </td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{# Серверная пагинация §40: страница на десять тысяч записей не открывается #}
+{% if page.total > page.limit %}
+<nav class="pager">
+  <span class="muted">
+    Показано {{ items | length }} из {{ page.total }}
+  </span>
+  {% if page.offset > 0 %}
+  <a class="btn" href="?offset={{ [page.offset - page.limit, 0] | max }}{{ query_suffix }}">
+    Назад
+  </a>
+  {% endif %}
+  {% if page.has_more %}
+  <a class="btn" href="?offset={{ page.offset + page.limit }}{{ query_suffix }}">Дальше</a>
+  {% endif %}
+</nav>
+{% endif %}
+
+{% else %}
+{# Пустое состояние — обязательное по §40. Оно должно объяснять, что делать,
+   а не сообщать, что ничего нет #}
+<div class="empty">
+  <p>{{ empty_message or 'Пока ничего нет.' }}</p>
+  {% if create_url %}<a class="btn primary" href="{{ create_url }}">Добавить первую запись</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

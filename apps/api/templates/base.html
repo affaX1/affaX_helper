@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}affaX Publisher{% endblock %}</title>
+  <script>
+    // ДО первой отрисовки, иначе тёмная тема моргнёт белым: если применять
+    // тему после загрузки, пользователь долю секунды видит светлый экран.
+    // Серверное значение — источник правды, localStorage лишь ускоряет.
+    (function () {
+      const fromServer = {{ (theme or 'auto') | tojson }};
+      const saved = localStorage.getItem('theme') || fromServer;
+      if (saved !== localStorage.getItem('theme')) localStorage.setItem('theme', saved);
+      const dark = saved === 'dark' ||
+        (saved === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.documentElement.dataset.themeMode = saved;
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/style.css?v={{ static_version() }}">
+</head>
+<body>
+<div class="layout">
+
+  <aside class="rail">
+    <a class="rail-brand" href="/">
+      affa<span>X</span> Publisher
+      <small>сборка · подпись · публикация</small>
+    </a>
+
+    {# Порядок разделов повторяет §6 «Информационная архитектура»: человек,
+       читавший ТЗ, находит нужный пункт там, где ожидает #}
+    <a class="rail-link {% if nav == 'dashboard' %}active{% endif %}" href="/dashboard">Dashboard</a>
+
+    <div class="rail-section">Реестр</div>
+    <a class="rail-link {% if nav == 'companies' %}active{% endif %}" href="/companies">Компании</a>
+    <a class="rail-link {% if nav == 'people' %}active{% endif %}" href="/people">Люди</a>
+    <a class="rail-link {% if nav == 'phones' %}active{% endif %}" href="/phones">Телефоны</a>
+    <a class="rail-link {% if nav == 'payment-methods' %}active{% endif %}"
+       href="/payment-methods">Платёжные методы</a>
+
+    <div class="rail-section">Аккаунты</div>
+    <a class="rail-link {% if nav == 'accounts' %}active{% endif %}"
+       href="/developer-accounts">Developer Accounts</a>
+    <a class="rail-link {% if nav == 'verification' %}active{% endif %}"
+       href="/verification-cases">Верификации</a>
+
+    <div class="rail-section">Приложения</div>
+    <a class="rail-link {% if nav == 'applications' %}active{% endif %}"
+       href="/applications">Приложения</a>
+    <a class="rail-link {% if nav == 'projects' %}active{% endif %}" href="/">
+      Проекты сборки
+      {% if project_count is defined %}<span class="badge">{{ project_count }}</span>{% endif %}
+    </a>
+    <a class="rail-link {% if nav == 'new' %}active{% endif %}" href="/projects/new">Новый проект</a>
+    <a class="rail-link {% if nav == 'jobs' %}active{% endif %}" href="/jobs">Сборки</a>
+    <a class="rail-link {% if nav == 'publishing' %}active{% endif %}"
+       href="/publishing-cases">Публикации</a>
+
+    <div class="rail-section">Учёт</div>
+    <a class="rail-link {% if nav == 'expenses' %}active{% endif %}" href="/expenses">Расходы</a>
+    <a class="rail-link {% if nav == 'analytics' %}active{% endif %}" href="/analytics">Аналитика</a>
+    <a class="rail-link {% if nav == 'audit' %}active{% endif %}" href="/audit-log">Журнал</a>
+
+    <div class="rail-section">Система</div>
+    <a class="rail-link {% if nav == 'settings' %}active{% endif %}" href="/settings">Настройки</a>
+    <a class="rail-link {% if nav == 'api' %}active{% endif %}" href="/docs">API</a>
+
+    <div class="rail-foot">
+      {% if user %}
+      <div class="rail-user">
+        <div class="rail-user-name">
+          {% if user.username %}@{{ user.username }}{% else %}id {{ user.telegram_id }}{% endif %}
+        </div>
+        <div class="rail-user-role">{{ user.role.value }}</div>
+        {# Выход именно формой: по GET-ссылке из /logout любая картинка на
+           стороннем сайте могла бы выкинуть человека из системы #}
+        <form method="post" action="/logout">
+          <button class="rail-logout" type="submit">Выйти</button>
+        </form>
+      </div>
+      {% endif %}
+
+      <div class="theme-switch" role="group" aria-label="Тема оформления">
+        <button type="button" data-theme-set="light" title="Светлая">С</button>
+        <button type="button" data-theme-set="dark" title="Тёмная">Т</button>
+        <button type="button" data-theme-set="auto" title="Как в системе">А</button>
+      </div>
+      {# Обёрнуто в элемент, чтобы на узком экране прятать именно это, а не
+         весь подвал: кнопка выхода должна оставаться доступной #}
+      <div class="rail-meta">
+        очередь <b>{{ queue_backend or '—' }}</b><br>
+        v2.0.0
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="content">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+</div>
+
+<script>
+  // Переключатель темы. Значение сохраняется локально для мгновенного
+  // применения; на сервере оно живёт в настройках и подхватывается на другом
+  // устройстве при первом заходе.
+  (function () {
+    const root = document.documentElement;
+    const media = matchMedia('(prefers-color-scheme: dark)');
+
+    function apply(mode) {
+      const dark = mode === 'dark' || (mode === 'auto' && media.matches);
+      root.dataset.theme = dark ? 'dark' : 'light';
+      root.dataset.themeMode = mode;
+      localStorage.setItem('theme', mode);
+      for (const b of document.querySelectorAll('[data-theme-set]')) {
+        b.classList.toggle('active', b.dataset.themeSet === mode);
+      }
+      // На странице настроек тот же выбор продублирован селектом — держим их
+      // в одном состоянии, иначе форма сохранит не то, что видит человек
+      const select = document.querySelector('select[name="theme"]');
+      if (select) select.value = mode;
+    }
+
+    for (const button of document.querySelectorAll('[data-theme-set]')) {
+      button.addEventListener('click', () => apply(button.dataset.themeSet));
+    }
+
+    // Нужен странице настроек: там тема выбирается селектом, и без общей
+    // функции сохранённое значение осталось бы лежать в базе, а на текущем
+    // устройстве продолжал бы действовать старый localStorage.
+    window.applyTheme = apply;
+
+    // В режиме «как в системе» реагируем на смену темы ОС на лету
+    media.addEventListener('change', () => {
+      if (root.dataset.themeMode === 'auto') apply('auto');
+    });
+
+    apply(localStorage.getItem('theme') || 'auto');
+  })();
+
+  // Сворачивание панелей. Состояние переживает перезагрузку: настройки
+  // открывают, чтобы поправить одно поле, и сворачивать остальное заново
+  // при каждом заходе — работа, которую страница должна делать сама.
+  (function () {
+    const KEY = 'panels';
+    const panels = document.querySelectorAll('.panel.collapsible');
+    if (!panels.length) return;
+
+    let state = {};
+    try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { state = {}; }
+
+    function setOpen(panel, open) {
+      const button = panel.querySelector(':scope > .panel-head > .panel-toggle');
+      button.setAttribute('aria-expanded', String(open));
+      // Панель может состоять из нескольких .panel-body (в «Ключах подписи»
+      // поля DN вынесены в отдельный блок) — сворачивать нужно все
+      for (const body of panel.querySelectorAll(':scope > .panel-body')) body.hidden = !open;
+      state[panel.dataset.panel] = open;
+      localStorage.setItem(KEY, JSON.stringify(state));
+    }
+
+    for (const panel of panels) {
+      const button = panel.querySelector(':scope > .panel-head > .panel-toggle');
+      if (!button) continue;
+      const saved = state[panel.dataset.panel];
+      setOpen(panel, saved === undefined ? button.dataset.open === '1' : saved);
+      button.addEventListener('click', () => {
+        setOpen(panel, button.getAttribute('aria-expanded') !== 'true');
+      });
+    }
+
+    // Браузер не умеет показать ошибку в скрытом поле: вместо подсказки
+    // отправка молча не происходит. Раскрываем панель до того, как он
+    // попробует. invalid не всплывает, поэтому слушаем в фазе перехвата.
+    document.addEventListener('invalid', (event) => {
+      const panel = event.target.closest('.panel.collapsible');
+      if (panel) setOpen(panel, true);
+    }, true);
+  })();
+
+  // Клик по любому месту строки или заголовка сборки ведёт туда же, куда
+  // ссылка внутри. Настоящий <a> при этом остаётся в разметке: он нужен для
+  // клавиатуры, средней кнопки мыши и «копировать адрес ссылки».
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-href]');
+    if (!target) return;
+    // Не перехватываем клики по вложенным ссылкам, кнопкам и полям —
+    // иначе «Скачать» и «Лог» перестанут работать по назначению
+    if (event.target.closest('a, button, input, label, select, textarea')) return;
+    if (window.getSelection().toString()) return;  // выделяют текст, а не переходят
+    window.location.href = target.dataset.href;
+  });
+</script>
+{% block scripts %}{% endblock %}
+  <script src="/static/app.js?v={{ static_version() }}"></script>
+</body>
+</html>

@@ -1,0 +1,1048 @@
+/* affaX Publisher — панель сборки и публикации.
+   Ориентир: рабочий инструмент вроде консоли сборочного сервера.
+   Боковая навигация, плотная сетка, таблицы вместо карточек,
+   моноширинный только для машинных значений. Один акцент — тил #176b5d. */
+
+:root {
+  /* Говорит браузеру, какими рисовать элементы, которые мы не стилизуем:
+     кнопку «Choose file», полосы прокрутки, выпадающий список <select>.
+     Без этого в тёмной теме они остаются светлыми пятнами. */
+  color-scheme: light;
+
+  --bg: #f1f4f7;
+  --surface: #ffffff;
+  --surface-sunken: #f7f9fb;
+  --rail: #16202b;
+  --rail-ink: #93a1b0;
+  --rail-ink-active: #ffffff;
+
+  --line: #dde4ea;
+  --line-soft: #e9eef2;
+
+  --ink: #16202b;
+  --ink-soft: #5b6875;
+  --ink-faint: #8b96a2;
+
+  --accent: #176b5d;
+  --accent-dark: #0e4d43;
+  --accent-wash: #e6f1ee;
+
+  --ok: #1c7a4a;
+  --warn: #8a5d00;
+  --err: #a32b2b;
+  --run: #1e5f9e;
+
+  --warn-wash: #fdf7e8;
+  --warn-line: #efe2c4;
+  --err-wash: #fdf0f0;
+  --err-line: #f0d6d6;
+
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --rail-w: 208px;
+  --radius: 6px;
+
+  --log-bg: #0e1419;
+  --log-ink: #b9c6d1;
+  --shadow-sm: 0 1px 2px rgba(22, 32, 43, 0.09);
+}
+
+/* ============ Тёмная тема ============ */
+/* Переопределяются только переменные — правила остаются те же.
+   Ради этого палитра с самого начала и вынесена в переменные. */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #11161b;
+  --surface: #191f26;
+  --surface-sunken: #151b21;
+  --rail: #0d1216;
+  --rail-ink: #8b98a5;
+  --rail-ink-active: #ffffff;
+
+  --line: #2a333c;
+  --line-soft: #222a32;
+
+  --ink: #dde5ec;
+  --ink-soft: #97a4b1;
+  /* Не темнее: на #11161b даёт ровно порог 4.5:1, ниже — подписи под
+     полями и служебные пометки становятся нечитаемыми. */
+  --ink-faint: #7b8996;
+
+  /* Дневной #176b5d на тёмном фоне читается плохо: контраст с #191f26
+     около 2:1. Берём светлее — иначе акцент перестаёт быть акцентом. */
+  --accent: #3fae99;
+  --accent-dark: #55c4ae;
+  --accent-wash: #16302c;
+
+  --ok: #4ec48a;
+  --warn: #d6a640;
+  --err: #e37070;
+  --run: #5aa9e6;
+
+  /* Подложки уведомлений — затемнённые, а не осветлённые: на тёмном фоне
+     кремовое пятно бьёт по глазам и делает текст --ink нечитаемым */
+  --warn-wash: #2e2716;
+  --warn-line: #46381c;
+  --err-wash: #2f1c1c;
+  --err-line: #4a2626;
+
+  /* Лог СВЕТЛЕЕ фона страницы, а не темнее. В светлой теме тёмный лог
+     выделяется сам собой; в тёмной он слился бы с фоном и потерял границы. */
+  --log-bg: #222a32;
+  --log-ink: #c3ceda;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-theme="dark"] img,
+:root[data-theme="dark"] .build-files td .mono {
+  /* Скриншоты и превью иконок не инвертируем: они показывают реальный вид */
+  filter: none;
+}
+
+* { box-sizing: border-box; }
+
+/* Любое явное display в наших правилах перебивает браузерное
+   [hidden] { display: none }: специфичность одинаковая, а авторский стиль
+   идёт после UA. Поэтому атрибут скрытия закрепляем явно — иначе он молча
+   перестаёт работать, стоит задать элементу display. */
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: var(--accent); text-underline-offset: 2px; }
+a:hover { color: var(--accent-dark); }
+
+/* ============ Боковая навигация ============ */
+
+.layout { display: flex; min-height: 100vh; }
+
+.rail {
+  width: var(--rail-w);
+  flex: none;
+  background: var(--rail);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.rail-brand {
+  display: block;
+  padding: 20px 20px 18px;
+  color: #fff;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 680;
+  letter-spacing: -0.2px;
+  line-height: 1.2;
+}
+.rail-brand span { color: #3fae99; }
+.rail-brand small {
+  display: block;
+  margin-top: 3px;
+  font: 400 11px/1.3 var(--mono);
+  color: #61707f;
+  letter-spacing: 0;
+}
+
+.rail-section {
+  padding: 14px 20px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #56646f;
+}
+
+.rail-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px;
+  color: var(--rail-ink);
+  text-decoration: none;
+  font-size: 13.5px;
+  border-left: 2px solid transparent;
+}
+.rail-link:hover { color: #d6dee6; background: rgba(255, 255, 255, 0.035); }
+.rail-link.active {
+  color: var(--rail-ink-active);
+  border-left-color: #3fae99;
+  background: rgba(63, 174, 153, 0.08);
+  font-weight: 600;
+}
+.rail-link .badge {
+  margin-left: auto;
+  font: 11px/1 var(--mono);
+  color: #6f7d8a;
+}
+
+.rail-foot {
+  margin-top: auto;
+  padding: 16px 20px;
+  border-top: 1px solid #232f3b;
+  font: 11px/1.6 var(--mono);
+  color: #56646f;
+}
+.rail-foot b { color: #8fa0af; font-weight: 500; }
+
+.rail-user {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #232f3b;
+}
+.rail-user-name {
+  font: 12px/1.4 var(--sans);
+  font-weight: 600;
+  color: #cfd8e0;
+  overflow-wrap: anywhere;
+}
+.rail-user-role { font-size: 10.5px; letter-spacing: 0.05em; color: #56646f; }
+
+.rail-logout {
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: 11px/1 var(--mono);
+  color: #7c8b98;
+  cursor: pointer;
+}
+.rail-logout:hover { color: #e37070; }
+
+.theme-switch {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 5px;
+  width: fit-content;
+}
+.theme-switch button {
+  width: 26px;
+  height: 22px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #7c8a97;
+  font: 600 11px/1 var(--mono);
+  cursor: pointer;
+}
+.theme-switch button:hover { color: #c3ced9; }
+.theme-switch button.active {
+  background: rgba(63, 174, 153, 0.18);
+  color: #3fae99;
+}
+.theme-switch button:focus-visible {
+  outline: 2px solid #3fae99;
+  outline-offset: 1px;
+}
+
+/* ============ Основная область ============ */
+
+.main { flex: 1; min-width: 0; }
+
+.content {
+  width: min(1100px, calc(100% - 56px));
+  margin: 0 auto;
+  padding: 28px 0 72px;
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.page-head h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.35px;
+}
+.page-head .sub { color: var(--ink-faint); font-size: 13px; }
+.page-head .sub.mono { font-size: 12.5px; }
+.page-head .spacer { margin-left: auto; }
+
+/* ============ Поиск ============ */
+
+.search { position: relative; display: flex; align-items: center; }
+
+.search input[type="search"] {
+  width: 260px;
+  height: 34px;
+  padding: 0 30px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font: 13px/1 var(--sans);
+  color: var(--ink);
+  /* Крестик Safari/Chrome по умолчанию — свой ставим только когда есть запрос */
+  appearance: none;
+  -webkit-appearance: none;
+}
+.search input[type="search"]::-webkit-search-cancel-button { display: none; }
+.search input::placeholder { color: var(--ink-faint); }
+.search input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.search-clear {
+  position: absolute;
+  right: 9px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line-soft);
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1;
+  text-decoration: none;
+  /* Это <button>, а не ссылка: сброс поиска — действие на странице, а не
+     переход. Значит, надо снять кнопочную рамку и наследовать шрифт. */
+  padding: 0;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.search-clear:hover { background: var(--line); color: var(--ink); }
+
+@media (max-width: 700px) {
+  .search input[type="search"] { width: 160px; }
+}
+
+/* ============ Панели ============ */
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.panel + .panel { margin-top: 18px; }
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-sunken);
+  font-size: 13px;
+  font-weight: 650;
+}
+.panel-head .count {
+  font: 11px/1 var(--mono);
+  color: var(--ink-faint);
+  padding: 3px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.panel-head .spacer { margin-left: auto; }
+.panel-head .note-inline { font-weight: 400; font-size: 12px; color: var(--ink-faint); }
+
+.panel-body { padding: 18px; }
+.panel-body + .panel-body { border-top: 1px solid var(--line-soft); }
+
+/* ---- Сворачиваемая панель ---- */
+
+/* Отступ переезжает с заголовка на кнопку, чтобы кликалась вся полоса,
+   а не только надпись: попадать мышью в текст из четырёх букв — работа */
+.panel.collapsible > .panel-head { padding: 0; }
+.panel.collapsible > .panel-head > .note-inline { padding-right: 18px; }
+
+.panel-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 18px;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.panel-toggle:hover { color: var(--accent); }
+.panel-toggle:hover .chev { border-color: var(--accent); }
+.panel-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Уголок из двух границ квадрата: закрыто — смотрит вправо, открыто — вниз */
+.chev {
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid var(--ink-faint);
+  border-bottom: 1.6px solid var(--ink-faint);
+  transform: rotate(-45deg);
+  transform-origin: 60% 60%;
+  transition: transform 0.15s ease;
+}
+.panel-toggle[aria-expanded="true"] .chev { transform: rotate(45deg); }
+
+/* Свёрнутая панель — одна полоса заголовка, разделитель под ним лишний */
+.panel.collapsible:has(> .panel-body[hidden]) > .panel-head { border-bottom: none; }
+
+/* ============ Таблицы ============ */
+
+table { width: 100%; border-collapse: collapse; }
+
+th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--ink-faint);
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  white-space: nowrap;
+}
+
+td {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--surface-sunken); }
+
+/* Кликабельна вся строка, а не только текст ссылки внутри */
+[data-href] { cursor: pointer; }
+tbody tr[data-href]:hover .row-title { color: var(--accent); }
+
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.dim { color: var(--ink-soft); }
+.faint { color: var(--ink-faint); }
+.nowrap { white-space: nowrap; }
+.num { text-align: right; font-family: var(--mono); font-size: 12.5px; }
+
+.row-title { font-weight: 600; text-decoration: none; color: var(--ink); }
+.row-title:hover { color: var(--accent); }
+
+/* ============ Статусы ============ */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.status::before {
+  content: "";
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.st-success, .st-ready, .st-published { color: var(--ok); }
+.st-failed { color: var(--err); }
+.st-running, .st-building { color: var(--run); }
+.st-queued, .st-draft { color: var(--ink-faint); }
+.st-cancelled { color: var(--warn); }
+.st-running::before, .st-building::before { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.2; } }
+
+/* ============ Прогресс ============ */
+
+.bar {
+  height: 4px;
+  background: var(--line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 80px;
+}
+.bar > i {
+  display: block; height: 100%;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+.bar.lg { height: 6px; border-radius: 3px; }
+
+/* ============ Кнопки ============ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 15px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 13px/1 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--surface-sunken); border-color: #ccd6de; color: var(--ink); }
+.btn:active { transform: translateY(1px); }
+
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+
+.btn-sm { height: 28px; padding: 0 11px; font-size: 12px; }
+.btn-ghost { border-color: transparent; background: transparent; }
+.btn-ghost:hover { background: var(--surface-sunken); border-color: var(--line); }
+
+/* ============ Формы ============ */
+
+.form { display: grid; gap: 0; }
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 20px;
+}
+.field-grid.one { grid-template-columns: 1fr; }
+.field-grid + .field-grid { margin-top: 18px; }
+
+/* Скрытое поле остаётся в DOM (оно уходит на сервер пустым), поэтому
+   :only-child его не отличает — колонка просто оставалась бы пустой дырой
+   рядом с одиноким полем. Ряд с ровно одним видимым полем растягиваем. */
+.field-grid:has(> .field[hidden]) { grid-template-columns: 1fr; }
+.field-grid[hidden] + .field-grid { margin-top: 0; }
+
+.checks { display: grid; gap: 10px; }
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  /* Ширина по содержимому: иначе клик по пустому месту справа от подписи
+     тоже переключал бы чекбокс, до которого оттуда далеко */
+  justify-self: start;
+  cursor: pointer;
+}
+.check input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+.check:hover span { color: var(--accent); }
+
+.field { display: grid; gap: 5px; align-content: start; }
+
+.field > .lbl {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Не `input[type="text"]`: в разметке поля идут без атрибута type, и такой
+   селектор их не ловит — они оставались с браузерным белым фоном. В светлой
+   теме это было незаметно, в тёмной сразу бросилось в глаза. */
+.field input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+.field select,
+.field textarea {
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font: 13.5px/1 var(--sans);
+  color: var(--ink);
+  width: 100%;
+}
+.field input.mono { font: 13px/1 var(--mono); }
+
+/* Плейсхолдер должен читаться как подсказка, а не как заполненное значение:
+   в прошлой версии моноширинный серый текст выглядел как реальные данные */
+.field ::placeholder {
+  color: #a9b3bd;
+  font-family: var(--sans);
+  font-size: 13px;
+  opacity: 1;
+}
+
+.field input[type="file"] {
+  padding: 8px 11px;
+  height: auto;
+  font-size: 12.5px;
+  border: 1px dashed var(--line);
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  width: 100%;
+  cursor: pointer;
+}
+.field input[type="file"]:hover { border-color: var(--accent); background: var(--accent-wash); }
+
+.field input:focus, .field select:focus, .field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.hint { font-size: 11.5px; line-height: 1.4; color: var(--ink-faint); }
+.hint b { color: var(--ink-soft); font-weight: 600; }
+
+.form-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-soft);
+}
+.form-actions .spacer { margin-left: auto; }
+/* Строка кнопок — конец формы. Идущее следом (справка, предупреждения)
+   не должно к ней прилипать: без отступа кнопка читается как часть
+   соседнего блока, а не как завершение формы. */
+.form-actions { margin-bottom: 26px; }
+/* Строка кнопок — конец формы. Без нижнего отступа то, что идёт следом
+   (на /settings — предупреждение про .env), прилипает к ней вплотную. */
+.form + .note { margin-top: 22px; }
+
+/* ============ Переключатель режима (генерация / импорт ключа) ============ */
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  gap: 3px;
+}
+/* Скрываем визуально, но оставляем доступным: opacity:0 + pointer-events:none
+   выбрасывает элемент из дерева доступности, и переключатель перестаёт
+   существовать для клавиатуры и скринридера. Клип-приём сохраняет и то и другое. */
+.segmented input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.segmented label {
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  cursor: pointer;
+  user-select: none;
+}
+.segmented input:checked + label {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+.segmented input:focus-visible + label {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ============ Пары ключ-значение ============ */
+
+.kv {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 10px 18px;
+  font-size: 13px;
+  margin: 0;
+}
+.kv dt { color: var(--ink-faint); }
+.kv dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+/* ============ Сборка со своими артефактами ============ */
+
+.build + .build { border-top: 1px solid var(--line); }
+
+.build-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 18px;
+  background: var(--surface-sunken);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;  /* убираем штатный треугольник <summary> */
+}
+.build-head::-webkit-details-marker { display: none; }
+.build-head:hover { background: var(--line-soft); }
+.build-head:hover .build-version { color: var(--accent); }
+.build[open] > .build-head { border-bottom: 1px solid var(--line-soft); }
+
+/* Своя стрелка вместо браузерной: поворачивается при раскрытии */
+.build-caret {
+  width: 0;
+  height: 0;
+  flex: none;
+  border-left: 5px solid var(--ink-faint);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 0.15s ease;
+}
+.build[open] > .build-head .build-caret { transform: rotate(90deg); }
+.build-version { font-size: 13px; }
+.build-meta { font-size: 12px; }
+.build-head .spacer { margin-left: auto; }
+
+/* Внутренняя таблица файлов: без шапки и без внешних границ —
+   заголовок сборки уже задал контекст, лишние линии дробят взгляд */
+.build-files td {
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.build:last-child .build-files tr:last-child td { border-bottom: none; }
+
+.build-empty {
+  padding: 14px 18px;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+/* ============ Лог сборки ============ */
+
+.log {
+  margin: 0;
+  padding: 14px 18px;
+  background: var(--log-bg);
+  color: var(--log-ink);
+  font: 12px/1.6 var(--mono);
+  max-height: 540px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.log .l-cmd { color: #63cfb8; }
+.log .l-step { color: #e3c069; font-weight: 600; }
+.log .l-error { color: #f08a8a; }
+.log .l-info { color: var(--log-ink); }
+
+/* ============ Пустые состояния ============ */
+
+.empty {
+  padding: 44px 18px;
+  text-align: center;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+.empty p { margin: 0 0 14px; }
+
+/* ============ Вход ============ */
+
+.login-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 30px 28px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.login-brand { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
+.login-brand span { color: var(--accent); }
+.login-sub {
+  margin: 3px 0 22px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  letter-spacing: 0.06em;
+}
+
+/* Код набирают глазами по одной цифре — моноширинный и разрядка делают
+   его читаемым, а крупный кегль убирает необходимость всматриваться */
+.code-input {
+  font: 22px/1 var(--mono) !important;
+  letter-spacing: 0.4em;
+  text-align: center;
+  padding: 12px 0 12px 0.4em !important;
+  height: auto !important;
+}
+
+.login-submit { width: 100%; justify-content: center; margin-top: 18px; }
+
+.login-help {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/* ============ Массовый импорт ============ */
+
+/* Пример файла — не данные, а иллюстрация: рамка отделяет его от настоящих
+   таблиц, чтобы по нему не пытались кликать */
+.sample {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.sample th, .sample td { padding: 8px 12px; font-size: 12.5px; }
+.sample tr:last-child td { border-bottom: none; }
+
+.rules {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.rules li + li { margin-top: 10px; }
+.rules b { color: var(--ink); }
+
+/* Причина отказа читается построчно, поэтому переносится целиком, а не
+   обрезается многоточием */
+.err-cell {
+  color: var(--err);
+  font-size: 12.5px;
+  white-space: normal;
+}
+
+/* ============ Уведомления ============ */
+
+.note {
+  /* Именно block, а не flex: инлайновые <b> внутри текста иначе становятся
+     самостоятельными флекс-элементами и разъезжаются по колонкам */
+  display: block;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 5px;
+  background: var(--accent-wash);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+/* Подложки — переменные, а не константы: светлые кремовые фоны в тёмной
+   теме оставались белыми пятнами, и текст цвета --ink на них исчезал */
+.note-warn { border-left-color: var(--warn); background: var(--warn-wash); border-color: var(--warn-line); }
+.note-err { border-left-color: var(--err); background: var(--err-wash); border-color: var(--err-line); }
+.note .mono { font-size: 12px; }
+
+/* Замыкающая заметка в панели. Отступ сверху — только если над ней что-то
+   есть: поля над ней могут быть скрыты настройками, и тогда отступ повис бы
+   пустым местом под заголовком панели. */
+.note-last { margin: 0; }
+:not([hidden]) + .note-last { margin-top: 18px; }
+
+/* ============ Секрет ============ */
+
+.secret { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.secret-value {
+  padding: 5px 9px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 12.5px/1 var(--mono);
+  user-select: all;
+}
+
+/* ============ Адаптив ============ */
+
+@media (max-width: 900px) {
+  .layout { flex-direction: column; }
+  .rail {
+    width: 100%;
+    height: auto;
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+  }
+  .rail-brand { padding: 14px 16px; }
+  .rail-brand small { display: none; }
+  /* Подвал остаётся ради кнопки выхода — прячется только служебное */
+  .rail-section, .rail-meta, .theme-switch { display: none; }
+  .rail-foot { padding: 10px 12px; }
+  .rail-user { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0; border: none; }
+  .rail-logout { margin: 0 0 0 auto; }
+  .rail-link { border-left: none; border-bottom: 2px solid transparent; padding: 14px 12px; }
+  .rail-link.active { border-left: none; border-bottom-color: #3fae99; }
+  .content { width: calc(100% - 32px); padding-top: 20px; }
+  .field-grid { grid-template-columns: 1fr; }
+  .kv { grid-template-columns: 1fr; gap: 2px 0; }
+  .kv dd { margin-bottom: 10px; }
+  th:nth-child(n + 5), td:nth-child(n + 5) { display: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Разделы платформы: списки, карточки, метрики, Timeline.
+   Переиспользуют переменные темы, объявленные выше, — тёмная тема работает
+   без отдельных правил.
+   --------------------------------------------------------------------------- */
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.page-head h1 { margin: 0 0 4px; }
+
+.filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.filters input[type="search"] { min-width: 260px; }
+
+.grid { width: 100%; border-collapse: collapse; }
+.grid th, .grid td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.grid th { font-weight: 600; font-size: 13px; color: var(--muted); }
+.grid.compact th, .grid.compact td { padding: 6px 10px; font-size: 13px; }
+/* Широкие таблицы прокручиваются внутри себя: страница не должна ехать
+   горизонтально целиком */
+.grid { display: block; overflow-x: auto; }
+
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface-2, rgba(127,127,127,.15));
+  white-space: nowrap;
+}
+.pill-active, .pill-verified, .pill-published, .pill-passed,
+.pill-approved, .pill-completed, .pill-publishing_enabled { background: rgba(46,160,67,.18); }
+.pill-failed, .pill-rejected, .pill-terminated, .pill-blocked,
+.pill-suspended, .pill-access_lost { background: rgba(218,54,51,.18); }
+.pill-draft, .pill-pending, .pill-not_started { background: rgba(127,127,127,.15); }
+.pill-warning, .pill-correction_required, .pill-changes_requested,
+.pill-manual_required { background: rgba(210,153,34,.2); }
+
+.pager { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+
+.empty {
+  padding: 40px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+
+.metrics { display: grid; gap: 20px; margin-bottom: 24px; }
+.metric-group h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); }
+.metric-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.metric {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.metric-value { font-size: 24px; font-weight: 600; }
+.metric-label { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.metric-warning { border-color: rgba(210,153,34,.5); }
+.metric-danger { border-color: rgba(218,54,51,.5); }
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+.panel h2 { font-size: 15px; margin: 0 0 12px; }
+
+.alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.alert { display: flex; gap: 10px; align-items: baseline; padding: 8px 10px; border-radius: 8px; }
+.alert-critical { background: rgba(218,54,51,.12); }
+.alert-warning { background: rgba(210,153,34,.12); }
+.alert-info { background: rgba(127,127,127,.1); }
+.alert-kind { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0; }
+.field dt { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.field dd { margin: 0; word-break: break-word; }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions form { margin: 0; }
+
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.timeline-item { display: flex; gap: 12px; align-items: baseline; }
+.timeline-time { font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 140px; }
+.timeline-status .timeline-body { font-weight: 500; }
+
+/* --- Формы (§40) ------------------------------------------------------------ */
+
+.entity-form { max-width: 720px; }
+
+.form-group {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px 8px;
+  margin: 0 0 16px;
+}
+.form-group legend { padding: 0 8px; font-size: 14px; font-weight: 600; }
+.form-hint { margin: 0 0 12px; font-size: 13px; }
+
+.form-field { margin-bottom: 14px; }
+.form-field label { display: block; font-size: 13px; margin-bottom: 4px; }
+.form-field input[type="text"],
+.form-field input[type="email"],
+.form-field input[type="date"],
+.form-field input[type="number"],
+.form-field input[type="file"],
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.form-field textarea { resize: vertical; }
+.required { color: #da3633; }
+
+.field-hint { margin: 4px 0 0; font-size: 12px; }
+.field-error { margin: 4px 0 0; font-size: 12px; color: #da3633; }
+/* Поле с ошибкой подсвечивается: в форме на двадцать полей одно сообщение
+   сверху не отвечает на вопрос «где именно» */
+.has-error input, .has-error select, .has-error textarea { border-color: #da3633; }
+
+.form-error {
+  border: 1px solid rgba(218, 54, 51, .5);
+  background: rgba(218, 54, 51, .1);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.form-actions { display: flex; gap: 8px; margin-top: 8px; }

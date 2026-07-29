@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Задача #{{ job.id }} — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <a class="btn btn-sm btn-ghost" href="{{ back_url or '/jobs' }}" aria-label="Назад">← Назад</a>
+  <h1>Задача #{{ job.id }}</h1>
+  <div class="sub">
+    <a href="/projects/{{ job.project.id }}">{{ job.project.name }}</a>
+    · <span class="mono">{{ job.version_name or '—' }}+{{ job.version_code or '—' }}</span>
+  </div>
+  <div class="spacer"></div>
+  <span class="status st-{{ job.status.value }}" id="status">{{ job.status.value }}</span>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <span id="step">{{ job.current_step or 'Ожидание' }}</span>
+    <div class="spacer"></div>
+    <span class="count" id="percent">{{ job.progress_percent }}%</span>
+  </div>
+  <div class="panel-body" style="padding: 14px 18px">
+    <div class="bar lg"><i id="bar" style="width: {{ job.progress_percent }}%"></i></div>
+  </div>
+</section>
+
+<div class="note note-err" id="error-note" {% if job.status.value != 'failed' %}hidden{% endif %}>
+  <div id="error-text">{{ job.message or '' }}</div>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    Лог сборки
+    <div class="spacer"></div>
+    <span class="note-inline" id="log-count">{{ logs|length | plural('строка', 'строки', 'строк') }}</span>
+  </div>
+  <pre class="log" id="log">{% for l in logs %}<span class="l-{{ l.level }}">{{ l.line }}</span>
+{% endfor %}</pre>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const finished = {{ 'true' if job.status.value in ['success', 'failed', 'cancelled'] else 'false' }};
+  let lastId = {{ logs[-1].id if logs else 0 }};
+  let lineCount = {{ logs|length }};
+
+  const logEl = document.getElementById('log');
+  const barEl = document.getElementById('bar');
+  const stepEl = document.getElementById('step');
+  const pctEl = document.getElementById('percent');
+  const statusEl = document.getElementById('status');
+  const countEl = document.getElementById('log-count');
+  const errNote = document.getElementById('error-note');
+  const errText = document.getElementById('error-text');
+
+  logEl.scrollTop = logEl.scrollHeight;
+
+  // Те же три формы, что и в серверном фильтре plural
+  function pluralRu(n, one, few, many) {
+    const mod100 = n % 100;
+    const mod10 = n % 10;
+    let form = many;
+    if (mod100 < 11 || mod100 > 14) {
+      if (mod10 === 1) form = one;
+      else if (mod10 >= 2 && mod10 <= 4) form = few;
+    }
+    return `${n} ${form}`;
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch(`/api/builds/{{ job.id }}/status?after=${lastId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+
+      // Дописываем только новые строки. Перерисовка всего лога на каждом тике
+      // сбрасывала бы позицию прокрутки и грузила процессор на длинных сборках.
+      if (data.lines.length) {
+        const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
+        const frag = document.createDocumentFragment();
+        for (const line of data.lines) {
+          const span = document.createElement('span');
+          span.className = 'l-' + line.level;
+          span.textContent = line.line;
+          frag.append(span, document.createTextNode('\n'));
+        }
+        logEl.append(frag);
+        lastId = data.last_id;
+        lineCount += data.lines.length;
+        countEl.textContent = pluralRu(lineCount, 'строка', 'строки', 'строк');
+        if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      barEl.style.width = data.percent + '%';
+      pctEl.textContent = data.percent + '%';
+      stepEl.textContent = data.step || 'Ожидание';
+      statusEl.textContent = data.status;
+      statusEl.className = 'status st-' + data.status;
+
+      if (data.status === 'failed' && data.message) {
+        errText.textContent = data.message;
+        errNote.hidden = false;
+      }
+
+      if (data.finished) {
+        clearInterval(timer);
+        if (data.status === 'success') setTimeout(() => location.reload(), 700);
+      }
+    } catch (_) { /* сеть моргнула — ждём следующий тик */ }
+  }
+
+  const timer = finished ? null : setInterval(poll, 1000);
+  if (!finished) poll();
+</script>
+{% endblock %}

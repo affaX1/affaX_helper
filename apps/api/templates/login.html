@@ -1,0 +1,62 @@
+{# Отдельный каркас, а не base.html: боковая навигация ведёт туда, куда
+   до входа всё равно нельзя, и показывать её — обещать несуществующее. #}
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход — affaX Publisher</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem('theme') || 'auto';
+      const dark = saved === 'dark' ||
+        (saved === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/style.css?v={{ static_version() }}">
+</head>
+<body class="login-page">
+
+<main class="login-card">
+  <div class="login-brand">affa<span>X</span> Publisher</div>
+  <p class="login-sub">сборка · подпись · публикация</p>
+
+  {% if error %}<div class="note note-err">{{ error }}</div>{% endif %}
+
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="csrf_token" value="{{ request.cookies.get('affax_csrf', '') }}">
+    <div class="field">
+      <span class="lbl">Код из Telegram</span>
+      {# inputmode=numeric поднимает цифровую клавиатуру на телефоне,
+         autocomplete=one-time-code позволяет подставить код из уведомления #}
+      <input class="code-input" name="code" required autofocus
+             inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+             autocomplete="one-time-code" placeholder="000000"
+             aria-label="Шестизначный код">
+      <span class="hint">Код живёт {{ code_minutes }} минут.</span>
+    </div>
+    <button class="btn btn-primary login-submit" type="submit">Войти</button>
+  </form>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      const match = document.cookie.match(/(?:^|; )affax_csrf=([^;]*)/);
+      if (match) {
+        document.querySelectorAll('input[name="csrf_token"]').forEach(el => el.value = decodeURIComponent(match[1]));
+      }
+    });
+  </script>
+
+  <p class="login-help">
+    {% if bot_configured %}
+    Открой бота в Telegram и отправь <span class="mono">/start</span> — он пришлёт код.
+    {% else %}
+    Бот пока не настроен. Код выдаётся командой:<br>
+    <span class="mono">python -m scripts.issue_code &lt;telegram_id&gt;</span>
+    {% endif %}
+  </p>
+</main>
+
+<script src="/static/app.js?v={{ static_version() }}"></script>
+</body>
+</html>

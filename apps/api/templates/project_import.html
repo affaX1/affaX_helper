@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% block title %}Массовый импорт — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <a class="btn btn-sm btn-ghost" href="/" aria-label="Назад к проектам">← Назад</a>
+  <h1>Массовый импорт</h1>
+  <div class="sub">Список приложений одним файлом</div>
+  <div class="spacer"></div>
+  <a class="btn btn-ghost" href="/">К проектам</a>
+  <a class="btn btn-ghost" href="/projects/new">Один проект</a>
+</div>
+
+{% if error %}<div class="note note-err">{{ error }}</div>{% endif %}
+
+{# --- результат создания ------------------------------------------------ #}
+{% if created is defined %}
+<section class="panel">
+  <div class="panel-head">
+    Создано <span class="count">{{ created|length }}</span>
+    <div class="spacer"></div>
+    <a class="btn btn-sm btn-primary" href="/">К проектам</a>
+  </div>
+  {% if created %}
+  <table>
+    <thead><tr><th>Ключ</th><th>Название</th><th>Package</th></tr></thead>
+    <tbody>
+      {% for p in created %}
+      <tr data-href="/projects/{{ p.id }}">
+        <td class="mono nowrap">{{ p.key }}</td>
+        <td><a class="row-title" href="/projects/{{ p.id }}">{{ p.name }}</a></td>
+        <td class="mono dim">{{ p.package_name }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty"><p>Ни одной строки создать не удалось.</p></div>
+  {% endif %}
+</section>
+
+{% if failed %}
+<section class="panel">
+  <div class="panel-head">Не создано <span class="count">{{ failed|length }}</span></div>
+  <table>
+    <thead><tr><th>Строка</th><th>Название</th><th>Package</th><th>Причина</th></tr></thead>
+    <tbody>
+      {% for r in failed %}
+      <tr>
+        <td class="mono faint">{{ r.line }}</td>
+        <td>{{ r.name }}</td>
+        <td class="mono dim">{{ r.package_name }}</td>
+        <td class="err-cell">{{ r.error }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{# --- предпросмотр ------------------------------------------------------ #}
+{% elif result %}
+<section class="panel">
+  <div class="panel-head">
+    Разбор файла
+    <span class="count">{{ result.rows|length }}</span>
+    <div class="spacer"></div>
+    <span class="note-inline">
+      {{ filename }}{% if result.skipped_header %} · первая строка принята за шапку{% endif %}
+    </span>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Строка</th><th>Название</th><th>Package</th><th>Версия</th><th>Архив</th><th>Логотип</th><th>Статус</th></tr>
+    </thead>
+    <tbody>
+      {% for r in result.rows %}
+      <tr>
+        <td class="mono faint">{{ r.line }}</td>
+        <td>{{ r.name or '—' }}</td>
+        <td class="mono dim">{{ r.package_name or '—' }}</td>
+        <td class="mono faint">{{ r.version_name or 'из настроек' }}</td>
+        <td class="mono {{ 'ok-cell' if r.zip_path else 'faint' }}">
+          {{ r.zip_path.rsplit('/', 1)[-1] if r.zip_path else 'нет' }}
+        </td>
+        <td class="mono {{ 'ok-cell' if r.logo_path else 'faint' }}">
+          {{ r.logo_path.rsplit('/', 1)[-1] if r.logo_path else 'нет' }}
+        </td>
+        <td>
+          {% if r.ok %}<span class="status st-success">ок</span>
+          {% else %}<span class="status st-failed" title="{{ r.error }}">{{ r.error }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if unmatched %}
+{# Неопознанные файлы называются вслух: «положил архив, а сборка не
+   запустилась» — ошибка, которую невозможно найти, если о ней не сказать #}
+<div class="note note-warn">
+  Не подошли ни к одной строке:
+  {% for p in unmatched %}<span class="mono">{{ p.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}.
+  <br>Переименуй их по приложению, по package или по номеру строки — либо укажи
+  имя в колонке <b>Файл проекта</b> или <b>Файл логотипа</b>.
+</div>
+{% endif %}
+
+<form method="post" action="/projects/import/confirm">
+  {# Список переносится формой, а не файлом на диске: временный файл пришлось
+     бы чистить, в том числе когда человек просто ушёл со страницы #}
+  <input type="hidden" name="payload" value="{{ payload }}">
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit" {% if not result.valid %}disabled{% endif %}>
+      Создать {{ result.valid|length }}
+    </button>
+    <a class="btn btn-ghost" href="/projects/import">Другой файл</a>
+    <div class="spacer"></div>
+    <span class="hint">
+      {# Глагол в первом лице — чтобы не согласовывать его с числом:
+         «4 строки будут пропущены», но «1 строка будет пропущена» #}
+      {% if result.invalid %}
+      Пропущу {{ result.invalid|length | plural('строку', 'строки', 'строк') }} с ошибками.
+      {% endif %}
+      На каждый проект генерируется ключ подписи — это займёт время.
+    </span>
+  </div>
+</form>
+
+{# --- загрузка ---------------------------------------------------------- #}
+{% else %}
+<form class="form" method="post" action="/projects/import" enctype="multipart/form-data">
+  <section class="panel">
+    <div class="panel-head">
+      Файл
+      <div class="spacer"></div>
+      <span class="note-inline">.xlsx · .csv · .txt</span>
+    </div>
+    <div class="panel-body">
+      <div class="field-grid one">
+        <div class="field">
+          <span class="lbl">Таблица со списком приложений</span>
+          <input type="file" name="table" accept=".xlsx,.csv,.txt,.tsv" required>
+          <span class="hint">
+            Ничего создано не будет, пока не посмотришь разбор: сначала покажу
+            построчно, что заведётся, а что нет.
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      Архивы проектов
+      <div class="spacer"></div>
+      <span class="note-inline">необязательно — код можно загрузить позже</span>
+    </div>
+    <div class="panel-body">
+      <div class="field-grid one">
+        <div class="field">
+          <span class="lbl">ZIP Flutter-проектов</span>
+          <input type="file" name="sources" accept=".zip" multiple>
+          <span class="hint">
+            Где архив нашёлся, сборка запустится сразу. Можно отдать и один
+            общий архив, внутри которого лежат проекты и логотипы, — разложу
+            сам. Раскладка по подпапкам внутри не важна.
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      Логотипы
+      <div class="spacer"></div>
+      <span class="note-inline">необязательно</span>
+    </div>
+    <div class="panel-body">
+      <div class="field-grid one">
+        <div class="field">
+          <span class="lbl">PNG для иконок</span>
+          <input type="file" name="sources" accept=".png" multiple>
+          <span class="hint">
+            Из каждого соберутся иконки всех плотностей и Play-иконка 512×512.
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Разобрать файл</button>
+    <a class="btn btn-ghost" href="/projects/new">Один проект</a>
+  </div>
+</form>
+
+<section class="panel">
+  <div class="panel-head">Как связать файлы со строками</div>
+    <div class="panel-body">
+      <ol class="rules">
+        <li>
+          <b>Одинаковые имена.</b> Файл называется как приложение или как его
+          package. Регистр, пробелы и дефисы не важны, кириллица тоже:
+          <span class="mono">Детские сказки.zip</span>,
+          <span class="mono">detskie_skazki.zip</span> и
+          <span class="mono">com.affax.skazki.zip</span> — одно и то же.
+          Логотип — так же: <span class="mono">detskie_skazki.png</span>.
+        </li>
+        <li>
+          <b>По нумерации.</b> <span class="mono">1.zip</span>,
+          <span class="mono">2.zip</span>, <span class="mono">3.zip</span> —
+          по порядку приложений в таблице. Логотипы к ним —
+          <span class="mono">1.png</span>, <span class="mono">2.png</span>.
+          Нули в начале не мешают: <span class="mono">01.zip</span> тоже подойдёт.
+        </li>
+        <li>
+          <b>Именами в таблице.</b> Колонки <b>Файл проекта</b> и
+          <b>Файл логотипа</b> — если файлы названы как-то иначе, например
+          с номером версии: <span class="mono">namoz_v3.zip</span>.
+          Расширение писать необязательно.
+        </li>
+      </ol>
+
+      <div class="note note-last">
+        Указанное в таблице сильнее совпадения по имени, а совпадение по
+        имени сильнее нумерации — приложение с названием «2» не перетянет
+        на себя <span class="mono">2.zip</span>, предназначенный второй строке.
+        <br><br>
+        {% if inbox %}
+        <b>В папке уже лежит {{ inbox|length | plural('файл', 'файла', 'файлов') }}:</b>
+        {% for p in inbox[:12] %}<span class="mono">{{ p.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}{% if inbox|length > 12 %} и ещё {{ inbox|length - 12 }}{% endif %}. Их тоже разберу.
+        <br><br>
+        {% endif %}
+        Ограничения на количество нет: пара десятков приложений загружается
+        одним запросом нормально. Но если счёт идёт на сотни или связь
+        ненадёжная — положи файлы прямо в папку, обрыв загрузки тогда ничего
+        не стоит:
+        <br><span class="mono">{{ inbox_path }}</span>
+      </div>
+    </div>
+  </section>
+
+
+<section class="panel">
+  <div class="panel-head">
+    Как должен выглядеть файл
+    <div class="spacer"></div>
+    <a class="btn btn-sm" href="/projects/import/template.xlsx">Скачать .xlsx</a>
+    <a class="btn btn-sm btn-ghost" href="/projects/import/template.csv">Скачать .csv</a>
+  </div>
+  <div class="panel-body">
+    <table class="sample">
+      <thead>
+        <tr>{% for h in header %}<th>{{ h }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in example %}
+        <tr>{% for cell in row %}<td class="{{ 'mono dim' if loop.index0 in (1, 2) }}">{{ cell or '—' }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="note note-last">
+      Обязательны только <b>название</b> и <b>package name</b> — остальное можно не
+      заполнять. Ключ соберётся из названия, версия и категория возьмутся
+      из <a href="/settings">настроек</a>.
+      <br><br>
+      Шапка необязательна: без неё колонки читаются по порядку из примера выше.
+      Названия колонок узнаются и по-русски, и по-английски, порядок при этом
+      может быть любым.
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

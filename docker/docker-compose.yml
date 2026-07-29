@@ -1,0 +1,91 @@
+name: affax-publisher
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: affax
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-affax}
+      POSTGRES_DB: affax
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"   # только локально: БД не должна торчать наружу
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U affax"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://affax:${POSTGRES_PASSWORD:-affax}@postgres:5432/affax
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - affax-storage:/var/lib/affax
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.worker
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://affax:${POSTGRES_PASSWORD:-affax}@postgres:5432/affax
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - build-cache:/cache          # PUB_CACHE и GRADLE_USER_HOME
+      - affax-storage:/var/lib/affax
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          # Gradle без потолка съедает всю память хоста и роняет остальные сервисы
+          memory: 6G
+
+  bot:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    command: ["python", "-m", "apps.bot.main"]
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://affax:${POSTGRES_PASSWORD:-affax}@postgres:5432/affax
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - affax-storage:/var/lib/affax
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  build-cache:      # тот самый кэш, ради которого вторая сборка идёт минуту, а не восемь
+  affax-storage:    # артефакты и keystore-ы

@@ -1,0 +1,75 @@
+# CI по ТЗ §38.2 и §37.3: каждый pull request проходит линтинг, тесты,
+# статический анализ и проверку зависимостей.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # §37.3: проверка зависимостей на известные уязвимости не реже раза
+    # в неделю. Отдельным расписанием, потому что новая уязвимость
+    # появляется без нашего коммита
+    - cron: "0 6 * * 1"
+
+jobs:
+  quality:
+    name: Линтинг и тесты
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Установка зависимостей
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" aiosqlite
+      - name: Линтинг
+        run: ruff check apps packages tests scripts
+      - name: Тесты
+        run: pytest -q
+        env:
+          SECRET_KEY_MASTER: 3Zx0lB4tGm9pQr7sVw2yA1cD8eF6hJ5kLn0oPq3RtUw=
+
+  migrations:
+    name: Миграции применяются и откатываются
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" aiosqlite
+      - name: Накат с нуля
+        run: alembic upgrade head
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///ci.db
+      # §38.2 требует предусмотреть откат для каждой миграции. Проверка
+      # именно здесь: откат, который никто не пробовал, откатом не является
+      - name: Откат и повторный накат
+        run: |
+          alembic downgrade 0004
+          alembic upgrade head
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///ci.db
+
+  security:
+    name: SAST и проверка зависимостей
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install bandit pip-audit
+      # §37.3: статический анализ на каждый pull request. Правила S* уже
+      # включены в ruff, bandit добавляет проверки, которых там нет
+      - name: SAST
+        run: bandit -r apps packages -ll -x tests
+      - name: Уязвимости в зависимостях
+        run: pip-audit --strict

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}API — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>API</h1>
+  <div class="sub">OpenAPI 3.1 · <a href="/openapi.json">openapi.json</a></div>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    Справочник эндпоинтов
+    <div class="spacer"></div>
+    <span class="note-inline">запросы выполняются на этом же сервере</span>
+  </div>
+  <div class="panel-body" style="padding: 0">
+    <div id="swagger-ui"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.18.2/swagger-ui.css">
+<style>
+  /* Swagger UI тащит свою типографику и большой отступ сверху — приводим
+     к плотности остального интерфейса и убираем дублирующий заголовок,
+     он уже есть в шапке страницы */
+  #swagger-ui .swagger-ui { font-family: var(--sans); }
+  #swagger-ui .topbar,
+  #swagger-ui .information-container { display: none; }
+  #swagger-ui .swagger-ui .wrapper { padding: 0 18px; }
+  #swagger-ui .scheme-container { background: transparent; box-shadow: none; padding: 12px 18px 0; }
+  #swagger-ui .opblock-tag { font-size: 15px; border-bottom-color: var(--line-soft); }
+  #swagger-ui .opblock { border-radius: 5px; margin: 0 0 8px; }
+  #swagger-ui section.models { border-color: var(--line); }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.18.2/swagger-ui-bundle.js" crossorigin></script>
+<script>
+  window.addEventListener('load', () => {
+    SwaggerUIBundle({
+      url: '/openapi.json',
+      dom_id: '#swagger-ui',
+      deepLinking: true,
+      docExpansion: 'list',
+      defaultModelsExpandDepth: 0,
+      tryItOutEnabled: true,
+      presets: [SwaggerUIBundle.presets.apis],
+    });
+  });
+</script>
+{% endblock %}

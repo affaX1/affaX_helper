@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — affaX Publisher{% endblock %}
+
+{#
+  Общая карточка объекта: поля, вкладки со списками и лента событий.
+  Как и registry_list, один шаблон на много разделов — состав описывается
+  данными в роутере.
+#}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ subtitle }}</p>
+  </div>
+  {% if status %}
+  <span class="pill pill-{{ status }}">{{ status }}</span>
+  {% endif %}
+</div>
+
+{% if back_url %}<p><a class="muted" href="{{ back_url }}">← к списку</a></p>{% endif %}
+
+{% if actions %}
+<section class="panel">
+  <h2>Действия</h2>
+  <div class="actions">
+    {% for action in actions %}
+    {% if action.method == 'get' %}
+    {# Переход к форме — обычная ссылка: GET ничего не меняет, и требовать
+       для него POST с токеном значило бы усложнять без выигрыша #}
+    <a class="btn {{ action.style or '' }}" href="{{ action.url }}">{{ action.label }}</a>
+    {% else %}
+    {# Необратимые действия сопровождаются подтверждением с описанием
+       последствий — требование §40 #}
+    <form method="post" action="{{ action.url }}"
+          {% if action.confirm %}data-confirm="{{ action.confirm }}"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% for name, value in (action.fields or {}).items() %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <button class="btn {{ action.style or '' }}" type="submit">{{ action.label }}</button>
+    </form>
+    {% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Данные</h2>
+  <dl class="fields">
+    {% for field in fields %}
+    <div class="field">
+      <dt>{{ field.label }}</dt>
+      <dd>
+        {% if field.kind == 'status' %}
+        <span class="pill pill-{{ field.value }}">{{ field.value or '—' }}</span>
+        {% elif field.kind == 'link' and field.value %}
+        <a href="{{ field.href }}">{{ field.value }}</a>
+        {% else %}
+        {{ field.value if field.value not in (None, '') else '—' }}
+        {% endif %}
+      </dd>
+    </div>
+    {% endfor %}
+  </dl>
+</section>
+
+{% for section in sections %}
+<section class="panel">
+  <h2>{{ section.title }}</h2>
+  {% if section["rows"] %}
+  <table class="grid compact">
+    <thead>
+      <tr>{% for column in section.columns %}<th>{{ column.label }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in section["rows"] %}
+      <tr>
+        {% for column in section.columns %}
+        <td>
+          {% if column.kind == 'status' %}
+          <span class="pill pill-{{ row[column.key] }}">{{ row[column.key] or '—' }}</span>
+          {% else %}
+          {{ row[column.key] if row[column.key] not in (None, '') else '—' }}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">{{ section.empty or 'Пусто.' }}</p>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if timeline %}
+<section class="panel">
+  <h2>Timeline</h2>
+  <ol class="timeline">
+    {% for event in timeline %}
+    <li class="timeline-item timeline-{{ event.kind }}">
+      <span class="timeline-time">{{ event.ts[:19] | replace('T', ' ') if event.ts else '' }}</span>
+      <span class="timeline-body">
+        {% if event.kind == 'status' %}
+        {{ event['from'] or 'создано' }} → <b>{{ event.to }}</b>
+        {% else %}
+        {{ event.event_type }}
+        {% endif %}
+        {% if event.reason %}<span class="muted">— {{ event.reason }}</span>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}

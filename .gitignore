@@ -1,0 +1,40 @@
+# Окружения
+.venv/
+.venv-antigravity/
+venv/
+.tools/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Рабочие данные и артефакты сборки
+data/
+output/
+*.log
+_walem_src.tgz
+
+# Секреты — НИКОГДА не коммитить
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+keystore_info.csv
+service-account*.json
+client_secret*.json
+token.json
+
+# Локальные хранилища
+var/
+storage/
+tmp/
+
+# macOS
+.DS_Store

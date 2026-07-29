@@ -1,0 +1,80 @@
+# Воркер сборки: Flutter SDK + Android SDK + JDK.
+#
+# Ключевое отличие от локального запуска v1 — кэши вынесены в том /cache.
+# В v1 перед каждой сборкой вызывался `flutter clean` и удалялись .dart_tool
+# и android/.gradle, поэтому каждая сборка была холодной (3-8 минут).
+# Здесь PUB_CACHE и GRADLE_USER_HOME переживают перезапуск контейнера.
+
+FROM debian:bookworm-slim
+
+ARG FLUTTER_VERSION=3.41.5
+ARG ANDROID_SDK_TOOLS=11076708
+ARG ANDROID_PLATFORM=35
+ARG ANDROID_BUILD_TOOLS=35.0.0
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl git unzip xz-utils zip ca-certificates \
+        openjdk-17-jdk-headless \
+        libglu1-mesa \
+        python3 python3-pip python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+ENV ANDROID_SDK_ROOT=/opt/android-sdk
+ENV FLUTTER_HOME=/opt/flutter
+
+# --- Android SDK ---
+RUN mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools \
+    && curl -fsSL -o /tmp/tools.zip \
+        "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_SDK_TOOLS}_latest.zip" \
+    && unzip -q /tmp/tools.zip -d ${ANDROID_SDK_ROOT}/cmdline-tools \
+    && mv ${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools ${ANDROID_SDK_ROOT}/cmdline-tools/latest \
+    && rm /tmp/tools.zip
+
+ENV PATH=${PATH}:${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools:${FLUTTER_HOME}/bin
+
+RUN yes | sdkmanager --licenses > /dev/null \
+    && sdkmanager --install \
+        "platform-tools" \
+        "platforms;android-${ANDROID_PLATFORM}" \
+        "build-tools;${ANDROID_BUILD_TOOLS}" > /dev/null
+
+# --- Flutter ---
+RUN git clone --depth 1 --branch ${FLUTTER_VERSION} \
+        https://github.com/flutter/flutter.git ${FLUTTER_HOME} \
+    && git config --global --add safe.directory ${FLUTTER_HOME} \
+    && flutter config --no-analytics --no-cli-animations \
+    && flutter precache --android \
+    && flutter doctor -v
+
+# --- Приложение ---
+WORKDIR /app
+COPY pyproject.toml ./
+RUN pip install --no-cache-dir --break-system-packages \
+        "fastapi==0.115.6" "pydantic==2.10.5" "pydantic-settings==2.7.1" \
+        "sqlalchemy[asyncio]==2.0.37" "asyncpg==0.30.0" "alembic==1.14.1" \
+        "arq==0.26.3" "redis==5.2.1" "cryptography==44.0.0" "pillow==11.1.0" \
+        "anthropic==0.45.0" "httpx==0.28.1"
+
+COPY packages/ ./packages/
+COPY apps/ ./apps/
+
+# Общие кэши: том переживает пересборку образа, поэтому вторая сборка
+# приложения идёт в разы быстрее первой
+ENV PUB_CACHE=/cache/pub \
+    GRADLE_USER_HOME=/cache/gradle \
+    PYTHONPATH=/app \
+    PYTHONUNBUFFERED=1
+VOLUME ["/cache", "/var/lib/affax"]
+
+# Сборка выполняет чужой код (Gradle-скрипты из присланных проектов),
+# поэтому процесс не должен быть root
+RUN useradd -m -u 1000 builder \
+    && mkdir -p /cache /var/lib/affax \
+    && chown -R builder:builder /cache /var/lib/affax /app ${FLUTTER_HOME}
+USER builder
+
+CMD ["arq", "apps.worker.settings.WorkerSettings"]

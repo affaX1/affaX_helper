@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Задачи — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Задачи</h1>
+  <div class="sub">последние {{ jobs|length }}</div>
+</div>
+
+<section class="panel">
+  <div class="panel-head">История сборок <span class="count">{{ jobs|length }}</span></div>
+
+  {% if jobs %}
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Проект</th><th>Версия</th><th>Тип</th>
+        <th>Шаг</th><th>Длительность</th><th>Создана</th><th>Статус</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for j in jobs %}
+      <tr data-href="/jobs/{{ j.id }}?next=/jobs">
+        <td class="mono faint">{{ j.id }}</td>
+        <td><a class="row-title" href="/projects/{{ j.project.id }}">{{ j.project.name }}</a></td>
+        <td class="mono faint nowrap">{{ j.version_name or '—' }}+{{ j.version_code or '—' }}</td>
+        <td class="mono dim">{{ j.type.value }}</td>
+        <td><a class="row-title" href="/jobs/{{ j.id }}?next=/jobs">{{ j.current_step or 'без шага' }}</a></td>
+        <td class="mono faint nowrap">{{ j.started_at | duration(j.finished_at) }}</td>
+        <td class="mono faint nowrap">{{ j.created_at | human_time }}</td>
+        <td><span class="status st-{{ j.status.value }}">{{ j.status.value }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty"><p>Задач ещё не было.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

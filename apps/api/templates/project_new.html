@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% block title %}Новый проект — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <a class="btn btn-sm btn-ghost" href="/" aria-label="Назад к проектам">← Назад</a>
+  <h1>Новый проект</h1>
+  <div class="sub">Приложение и ключ, которым оно будет подписываться</div>
+  <div class="spacer"></div>
+  <a class="btn btn-ghost" href="/projects/import">Массовый импорт</a>
+  {% if has_hidden %}
+  {# Скрытые поля остаются в форме и уходят на сервер пустыми — это уже
+     означает «взять из настроек». Кнопка только показывает их, поэтому
+     без JS форма продолжает работать, просто с полным набором полей. #}
+  <button class="btn btn-ghost" type="button" id="adv-toggle"
+          aria-expanded="false">Дополнительно</button>
+  {% endif %}
+</div>
+
+<form class="form" method="post" action="/api/projects" enctype="multipart/form-data">
+
+  <section class="panel">
+    <div class="panel-head">Приложение</div>
+    <div class="panel-body">
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Название приложения</span>
+          <input name="name" required placeholder="как увидит пользователь" maxlength="120">
+          <span class="hint">Отображается под иконкой на устройстве.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Package name</span>
+          <input class="mono" name="package_name" required placeholder="com.company.app"
+                 pattern="[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+">
+          <span class="hint"><b>Изменить после публикации невозможно.</b> Выбирай сразу окончательный.</span>
+        </div>
+      </div>
+
+      {# Ряд прячется целиком, только когда скрыты оба поля: иначе останется
+         пустая полоса высотой в поле #}
+      <div class="field-grid adv"
+           {% if not (defaults.show_key_field or defaults.show_version_field) %}hidden{% endif %}>
+        <div class="field adv" {% if not defaults.show_key_field %}hidden{% endif %}>
+          <span class="lbl">Ключ проекта</span>
+          <input class="mono" name="key" placeholder="из названия"
+                 pattern="[A-Za-z0-9][A-Za-z0-9 _-]{1,62}">
+          <span class="hint">Имя файла подписи и каталога сборок. Пусто — из названия.
+          Задаётся вручную, только если обязан совпасть с существующим
+          <span class="mono">.jks</span>.</span>
+        </div>
+        <div class="field adv" {% if not defaults.show_version_field %}hidden{% endif %}>
+          <span class="lbl">Начальная версия</span>
+          <input class="mono" name="version_name" placeholder="{{ defaults.default_version_name }}"
+                 pattern="\d+\.\d+\.\d+">
+          <span class="hint">Пусто — из настроек. version_code поднимается сам при каждой сборке.</span>
+        </div>
+      </div>
+
+      {# Значения по умолчанию показываются плейсхолдерами: сразу видно, что
+         придёт из настроек, и что ты меняешь именно здесь #}
+      <div class="field-grid adv" {% if not defaults.show_icon_fields %}hidden{% endif %}>
+        <div class="field">
+          <span class="lbl">Фон иконки</span>
+          <input class="mono" name="icon_bg_color" placeholder="{{ defaults.icon_bg_color }}"
+                 pattern="#[0-9a-fA-F]{6}">
+          <span class="hint">Подложка adaptive-иконки Android.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Масштаб логотипа</span>
+          <input class="mono" type="number" name="icon_scale_percent"
+                 placeholder="{{ defaults.icon_scale_percent }}" min="60" max="180">
+          <span class="hint">Процент от стороны иконки, 60–180.</span>
+        </div>
+      </div>
+
+      <div class="field-grid one adv" {% if not defaults.show_category_field %}hidden{% endif %}>
+        <div class="field">
+          <span class="lbl">Категория</span>
+          <input name="category"
+                 placeholder="{{ defaults.default_category or 'Здоровье, Игры, Утилиты…' }}"
+                 maxlength="64">
+          <span class="hint">Понадобится ИИ при генерации описания для магазина.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      Ключ подписи
+      <div class="spacer"></div>
+      <div class="segmented">
+        <input type="radio" name="keystore_mode" value="generate" id="mode-gen" checked>
+        <label for="mode-gen">Сгенерировать</label>
+        <input type="radio" name="keystore_mode" value="import" id="mode-imp">
+        <label for="mode-imp">Импортировать свой</label>
+      </div>
+    </div>
+
+    <div class="panel-body" id="pane-generate">
+      <div class="field-grid adv" {% if not defaults.show_keystore_fields %}hidden{% endif %}>
+        <div class="field">
+          <span class="lbl">Пароль хранилища</span>
+          <input class="mono" name="keystore_password" placeholder="оставь пустым — сгенерирую"
+                 minlength="6" maxlength="64" autocomplete="off">
+          <span class="hint">Минимум 6 символов — требование Java. Пустое поле даст короткий читаемый пароль.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Alias ключа</span>
+          <input class="mono" name="keystore_alias" placeholder="{{ defaults.keystore_alias }}"
+                 maxlength="64">
+          <span class="hint">Имя ключа внутри хранилища. Пусто — из настроек.</span>
+        </div>
+      </div>
+      <div class="note note-last">
+        PKCS12, RSA-2048, срок {{ (defaults.keystore_validity_days / 365) | round | int }} лет
+        (<a href="/settings">настраивается</a>).
+        Пароль шифруется и в открытом виде нигде не хранится.
+        <b>Потеря ключа означает невозможность обновлять приложение в Google Play</b> — сделай резервную копию.
+      </div>
+    </div>
+
+    <div class="panel-body" id="pane-import" hidden>
+      <div class="note note-warn" style="margin: 0 0 18px">
+        Если приложение уже опубликовано, обновлять его можно <b>только тем ключом,
+        которым подписан первый релиз</b>. Новый сгенерированный ключ Play не примет.
+      </div>
+      <div class="field-grid one">
+        <div class="field">
+          <span class="lbl">Файл keystore</span>
+          <input type="file" name="keystore_file" accept=".jks,.keystore,.p12,.pfx">
+          <span class="hint">.jks, .keystore, .p12 — пароль проверю до сохранения.</span>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Пароль хранилища</span>
+          <input class="mono" type="password" name="keystore_password_import"
+                 autocomplete="off" placeholder="store password">
+          <span class="hint">Тот же, что вводится в key.properties как storePassword.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Alias ключа</span>
+          <input class="mono" name="keystore_alias_import" placeholder="upload, key0…" maxlength="64">
+          <span class="hint">Должен совпадать с тем, что внутри файла.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      Flutter-проект
+      <div class="spacer"></div>
+      <span class="note-inline">необязательно — можно загрузить позже</span>
+    </div>
+    <div class="panel-body">
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">ZIP Flutter-проекта</span>
+          <input type="file" name="project_zip" accept=".zip" id="zip-input">
+          <span class="hint">Проект в корне архива или внутри одной папки. Приложишь — сборка запустится сразу.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Логотип PNG</span>
+          <input type="file" name="logo" accept=".png,image/png">
+          <span class="hint">Из него соберутся иконки всех плотностей и Play-иконка 512×512.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit" id="submit-btn">Создать проект</button>
+    <a class="btn btn-ghost" href="/">Отмена</a>
+    <div class="spacer"></div>
+    <span class="hint" id="flow-hint">Без архива проект создастся пустым — ZIP можно загрузить на его странице.</span>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Раскрытие полей, скрытых настройками. Скрытые поля не отключаются: они
+  // уходят на сервер пустыми, а пустое значение и так означает «из настроек»
+  const advToggle = document.getElementById('adv-toggle');
+  if (advToggle) {
+    advToggle.addEventListener('click', () => {
+      const shown = advToggle.getAttribute('aria-expanded') === 'true';
+      for (const block of document.querySelectorAll('.adv[hidden], .adv.adv-shown')) {
+        block.hidden = shown;
+        block.classList.toggle('adv-shown', !shown);
+      }
+      advToggle.setAttribute('aria-expanded', String(!shown));
+      advToggle.textContent = shown ? 'Дополнительно' : 'Свернуть';
+    });
+  }
+
+  const genRadio = document.getElementById('mode-gen');
+  const impRadio = document.getElementById('mode-imp');
+  const genPane = document.getElementById('pane-generate');
+  const impPane = document.getElementById('pane-import');
+  const submitBtn = document.getElementById('submit-btn');
+
+  // Оба режима используют одни и те же имена полей на сервере, поэтому
+  // неактивная панель отключается целиком: иначе браузер отправит пустые
+  // значения из скрытой формы и затрёт заполненные
+  function sync() {
+    const importing = impRadio.checked;
+    genPane.hidden = importing;
+    impPane.hidden = !importing;
+
+    genPane.querySelectorAll('input').forEach(el => el.disabled = importing);
+    impPane.querySelectorAll('input').forEach(el => el.disabled = !importing);
+
+    // Поля импорта носят суффикс _import, чтобы не конфликтовать в DOM;
+    // серверу же нужны канонические имена
+    impPane.querySelector('[name^="keystore_password"]').name =
+      importing ? 'keystore_password' : 'keystore_password_import';
+    impPane.querySelector('[name^="keystore_alias"]').name =
+      importing ? 'keystore_alias' : 'keystore_alias_import';
+
+    updateSubmitLabel();
+  }
+
+  // Подпись кнопки должна честно говорить, что произойдёт: пустая форма даёт
+  // только проект, приложенный архив — сразу и сборку
+  const zipInput = document.getElementById('zip-input');
+  const flowHint = document.getElementById('flow-hint');
+
+  function updateSubmitLabel() {
+    const withZip = zipInput.files.length > 0;
+    const importing = impRadio.checked;
+
+    if (withZip) {
+      submitBtn.textContent = 'Создать проект и собрать';
+      flowHint.textContent = 'После создания сразу откроется лог сборки.';
+    } else if (importing) {
+      submitBtn.textContent = 'Создать проект и импортировать ключ';
+      flowHint.textContent = 'Без архива проект создастся пустым — ZIP можно загрузить на его странице.';
+    } else {
+      submitBtn.textContent = 'Создать проект';
+      flowHint.textContent = 'Без архива проект создастся пустым — ZIP можно загрузить на его странице.';
+    }
+  }
+
+  zipInput.addEventListener('change', updateSubmitLabel);
+  genRadio.addEventListener('change', sync);
+  impRadio.addEventListener('change', sync);
+  sync();
+</script>
+{% endblock %}

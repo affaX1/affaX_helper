@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}Проекты — affaX Publisher{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Проекты</h1>
+  <div class="sub" id="count-line">
+    {{ projects|length | plural('приложение', 'приложения', 'приложений') }}
+  </div>
+  <div class="spacer"></div>
+
+  {# Форма остаётся формой: без JS Enter уводит на /?q=…, и страница
+     применит запрос при загрузке #}
+  <form class="search" method="get" action="/" role="search" id="search-form">
+    <input type="search" name="q" value="{{ query }}" autocomplete="off" id="search-input"
+           placeholder="название, package или ключ" aria-label="Поиск по проектам">
+    <button class="search-clear" type="button" id="search-clear" title="Сбросить"
+            aria-label="Сбросить поиск" hidden>×</button>
+  </form>
+
+  <a class="btn" href="/projects/import">Массовый импорт</a>
+  <a class="btn btn-primary" href="/projects/new">Новый проект</a>
+</div>
+
+{% if queue_backend == "inline" %}
+<div class="note note-warn">
+  <div>
+    Очередь в режиме <b>inline</b> — задачи выполняются в процессе API и пропадут при перезапуске.
+    Для рабочего режима подними Redis: <span class="mono">cd docker &amp;&amp; docker compose up -d redis</span>
+  </div>
+</div>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head">Приложения <span class="count" id="count-badge">{{ projects|length }}</span></div>
+
+  {% if projects %}
+  <table id="projects-table">
+    <thead>
+      <tr>
+        <th>Ключ</th>
+        <th>Название</th>
+        <th>Package</th>
+        <th>Версия</th>
+        <th>Подпись</th>
+        <th>Статус</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in projects %}
+      {# Что именно ищется, задаётся здесь, а не собирается из ячеек: иначе в
+         поиск попали бы отпечаток ключа, версия и статус, и запрос «draft»
+         неожиданно находил бы всё подряд #}
+      <tr data-href="/projects/{{ p.id }}"
+          data-search="{{ (p.key ~ ' ' ~ p.name ~ ' ' ~ p.package_name) | lower }}">
+        <td class="mono nowrap">{{ p.key }}</td>
+        <td><a class="row-title" href="/projects/{{ p.id }}">{{ p.name }}</a></td>
+        <td class="mono dim">{{ p.package_name }}</td>
+        <td class="mono nowrap">{{ p.version_name }}+{{ p.version_code }}</td>
+        <td class="mono faint nowrap" title="{{ p.keystore.sha256_fingerprint if p.keystore else '' }}">
+          {% if p.keystore %}{{ p.keystore.sha256_fingerprint | short_fingerprint }}
+          {% else %}<span class="status st-failed">нет ключа</span>{% endif %}
+        </td>
+        <td><span class="status st-{{ p.status.value }}">{{ p.status.value }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {# Заглушка «ничего не найдено» лежит рядом с таблицей и включается скриптом:
+     строки никуда не деваются, поэтому перерисовывать страницу незачем #}
+  <div class="empty" id="no-matches" hidden>
+    <p>По запросу <b class="mono" id="no-matches-q"></b> ничего не найдено.</p>
+    <button class="btn" type="button" id="no-matches-reset">Показать все</button>
+  </div>
+  {% else %}
+  <div class="empty">
+    <p>Пока ни одного проекта.</p>
+    <a class="btn btn-primary" href="/projects/new">Создать первый</a>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel" id="jobs-panel">
+  <div class="panel-head">
+    Последние задачи <span class="count">{{ jobs|length }}</span>
+    <div class="spacer"></div>
+    <a class="btn btn-sm btn-ghost" href="/jobs">Все задачи</a>
+  </div>
+
+  {% if jobs %}
+  <table>
+    <thead>
+      <tr><th>#</th><th>Проект</th><th>Версия</th><th>Шаг</th><th>Прогресс</th><th>Создана</th><th>Статус</th></tr>
+    </thead>
+    <tbody>
+      {% for j in jobs %}
+      <tr data-href="/jobs/{{ j.id }}?next=/">
+        <td class="mono faint">{{ j.id }}</td>
+        <td><a class="row-title" href="/jobs/{{ j.id }}?next=/">{{ j.project.name }}</a></td>
+        <td class="mono faint nowrap">{{ j.version_name or '—' }}+{{ j.version_code or '—' }}</td>
+        <td class="dim">{{ j.current_step or '—' }}</td>
+        <td><div class="bar"><i style="width: {{ j.progress_percent }}%"></i></div></td>
+        <td class="mono faint nowrap">{{ j.created_at | human_time }}</td>
+        <td><span class="status st-{{ j.status.value }}">{{ j.status.value }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty"><p>Задач ещё не было.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const input = document.getElementById('search-input');
+  const clearBtn = document.getElementById('search-clear');
+  const rows = document.querySelectorAll('#projects-table tbody tr');
+  const countBadge = document.getElementById('count-badge');
+  const countLine = document.getElementById('count-line');
+  const noMatches = document.getElementById('no-matches');
+  const jobsPanel = document.getElementById('jobs-panel');
+
+  // Повторяет фильтр plural из templating.py. Дублирование намеренное:
+  // считать заново на сервере ради одной строки — это запрос по сети на
+  // каждую букву, а весь смысл живого поиска в том, чтобы сети не было.
+  function plural(n, one, few, many) {
+    const form = n % 100 >= 11 && n % 100 <= 14 ? many
+      : n % 10 === 1 ? one
+      : n % 10 >= 2 && n % 10 <= 4 ? few
+      : many;
+    return `${n} ${form}`;
+  }
+
+  function apply() {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+
+    for (const row of rows) {
+      const match = !q || row.dataset.search.includes(q);
+      row.hidden = !match;
+      if (match) shown++;
+    }
+
+    countBadge.textContent = shown;
+    countLine.textContent = q
+      ? `найдено ${plural(shown, 'приложение', 'приложения', 'приложений')}`
+      : plural(shown, 'приложение', 'приложения', 'приложений');
+
+    if (noMatches) {
+      noMatches.hidden = shown > 0 || !q;
+      if (!noMatches.hidden) document.getElementById('no-matches-q').textContent = input.value.trim();
+    }
+    // Лента последних задач не про запрос — при поиске она только мешает
+    if (jobsPanel) jobsPanel.hidden = Boolean(q);
+    clearBtn.hidden = !input.value;
+
+    // Адрес держим в актуальном состоянии, чтобы страницу можно было
+    // перезагрузить или отправить ссылкой. replaceState, а не pushState:
+    // иначе «назад» отматывало бы по одной букве.
+    const url = q ? `/?q=${encodeURIComponent(input.value.trim())}` : '/';
+    history.replaceState(null, '', url);
+  }
+
+  input.addEventListener('input', apply);
+  // Enter ничего не отправляет: результат уже на экране, а перезагрузка
+  // страницы только сбросила бы позицию прокрутки
+  document.getElementById('search-form').addEventListener('submit', (e) => e.preventDefault());
+
+  clearBtn.addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  document.getElementById('no-matches-reset')?.addEventListener('click', () => {
+    input.value = '';
+    apply();
+    input.focus();
+  });
+
+  // Esc сбрасывает поиск, пока фокус в поле — привычно по любому поиску
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && input.value) { input.value = ''; apply(); }
+  });
+
+  apply();  // применяем q из адреса при загрузке
+</script>
+{% endblock %}

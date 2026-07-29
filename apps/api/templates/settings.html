@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% block title %}Настройки — affaX Publisher{% endblock %}
+
+{% macro val(field) -%}
+{{ (form[field] if form and form[field] is defined else s[field]) or '' }}
+{%- endmacro %}
+
+{# Чекбоксам нужен отдельный макрос: val() приводит значение к строке, и
+   False превратилось бы в непустое "False" #}
+{% macro checked(field) -%}
+{{ 'checked' if (form[field] if form and form[field] is defined else s[field]) }}
+{%- endmacro %}
+
+{# Какие разделы раскрыты при первом заходе. Развёрнут только первый: сразу
+   все — это экран, по которому надо долго крутить, чтобы найти нужное.
+   Дальше состояние запоминается локально и эти значения уже не участвуют.
+
+   Обращаться только через скобки: open.keys в Jinja разрешается в метод
+   словаря dict.keys — он всегда истинный, и раздел уезжал бы раскрытым. #}
+{% set open = {'build': true, 'keys': false, 'storage': false, 'ui': false, 'form': false} %}
+
+{% macro head(name, title, note='') -%}
+<div class="panel-head">
+  <button type="button" class="panel-toggle" data-open="{{ '1' if open[name] else '0' }}"
+          aria-expanded="{{ 'true' if open[name] else 'false' }}">
+    <span class="chev" aria-hidden="true"></span>{{ title }}
+  </button>
+  {% if note %}<span class="note-inline">{{ note }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Настройки</h1>
+  <div class="sub">Значения по умолчанию для новых проектов</div>
+</div>
+
+{% if saved %}<div class="note">Настройки сохранены.</div>{% endif %}
+{% if error %}<div class="note note-err">{{ error }}</div>{% endif %}
+
+<form class="form" method="post" action="/settings">
+
+  <section class="panel collapsible" data-panel="build">
+    {{ head('build', 'Сборка') }}
+    <div class="panel-body" {% if not open["build"] %}hidden{% endif %}>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Фон иконки</span>
+          <input class="mono" name="icon_bg_color" value="{{ val('icon_bg_color') }}"
+                 pattern="#[0-9a-fA-F]{6}" required>
+          <span class="hint">Подложка adaptive-иконки Android.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Масштаб логотипа</span>
+          <input class="mono" type="number" name="icon_scale_percent"
+                 value="{{ val('icon_scale_percent') }}" min="60" max="180" required>
+          <span class="hint">Процент от стороны иконки, 60–180.</span>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Версия по умолчанию</span>
+          <input class="mono" name="default_version_name" value="{{ val('default_version_name') }}"
+                 pattern="\d+\.\d+\.\d+" required>
+          <span class="hint">С неё начинается каждый новый проект.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Категория по умолчанию</span>
+          <input name="default_category" value="{{ val('default_category') }}" maxlength="64">
+          <span class="hint">Можно оставить пустым.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel collapsible" data-panel="keys">
+    {{ head('keys', 'Ключи подписи', 'применяется только к новым ключам') }}
+    <div class="panel-body" {% if not open["keys"] %}hidden{% endif %}>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Alias ключа</span>
+          <input class="mono" name="keystore_alias" value="{{ val('keystore_alias') }}"
+                 maxlength="64" required>
+          <span class="hint">Имя ключа внутри хранилища.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Срок действия, дней</span>
+          <input class="mono" type="number" name="keystore_validity_days"
+                 value="{{ val('keystore_validity_days') }}" min="365" max="36500" required>
+          <span class="hint">10950 — это 30 лет. <b>Play требует, чтобы ключ был валиден дольше жизни приложения.</b></span>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Длина генерируемого пароля</span>
+          <input class="mono" type="number" name="keystore_password_length"
+                 value="{{ val('keystore_password_length') }}" min="6" max="64" required>
+          <span class="hint">Минимум 6 — требование Java.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-body" {% if not open["keys"] %}hidden{% endif %}>
+      <p class="hint" style="margin: 0 0 14px">
+        Поля ниже попадают в сертификат подписи и <b>видны каждому, кто скачает APK</b>
+        и выполнит <span class="mono">apksigner verify --print-certs</span>.
+        <b>Оставь пустым — значение будет случайным на каждый ключ</b>, и приложения
+        не свяжутся между собой одинаковым сертификатом.
+      </p>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Организация (O)</span>
+          <input name="dn_organization" value="{{ val('dn_organization') }}"
+                 placeholder="случайно" maxlength="120">
+        </div>
+        <div class="field">
+          <span class="lbl">Подразделение (OU)</span>
+          <input name="dn_org_unit" value="{{ val('dn_org_unit') }}"
+                 placeholder="случайно" maxlength="120">
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Город (L)</span>
+          <input name="dn_city" value="{{ val('dn_city') }}"
+                 placeholder="случайно" maxlength="120">
+        </div>
+        <div class="field">
+          <span class="lbl">Регион (ST)</span>
+          <input name="dn_state" value="{{ val('dn_state') }}"
+                 placeholder="случайно" maxlength="120">
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Страна (C)</span>
+          <input class="mono" name="dn_country" value="{{ val('dn_country') }}"
+                 placeholder="случайно" pattern="[A-Za-z]{2}" maxlength="2">
+          <span class="hint">Две латинские буквы: UZ, RU, KZ… Город, регион и страна
+          подбираются согласованной тройкой, поэтому не получится «Токио, Бразилия».</span>
+        </div>
+      </div>
+
+      <div class="note" style="margin: 18px 0 0">
+        {% if random_dn %}
+        Пример строки сертификата — при каждом ключе поля будут разными:
+        {% else %}
+        Так будет выглядеть строка сертификата:
+        {% endif %}<br>
+        <span class="mono" id="dn-preview">{{ dn_preview }}</span>
+        {% if random_dn %}
+        <br><a href="/settings" class="hint">обновить пример</a>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel collapsible" data-panel="storage">
+    {{ head('storage', 'Хранение') }}
+    <div class="panel-body" {% if not open["storage"] %}hidden{% endif %}>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Артефакты локально, дней</span>
+          <input class="mono" type="number" name="output_retention_days"
+                 value="{{ val('output_retention_days') }}" min="1" max="365" required>
+          <span class="hint">Удаляются только те, что уже уехали в Drive.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Рабочие каталоги, часов</span>
+          <input class="mono" type="number" name="work_retention_hours"
+                 value="{{ val('work_retention_hours') }}" min="1" max="720" required>
+          <span class="hint">Распакованные проекты — временные по определению.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel collapsible" data-panel="ui">
+    {{ head('ui', 'Интерфейс') }}
+    <div class="panel-body" {% if not open["ui"] %}hidden{% endif %}>
+      <div class="field-grid">
+        <div class="field">
+          <span class="lbl">Тема</span>
+          <select name="theme">
+            <option value="auto" {% if val('theme') == 'auto' %}selected{% endif %}>Как в системе</option>
+            <option value="light" {% if val('theme') == 'light' %}selected{% endif %}>Светлая</option>
+            <option value="dark" {% if val('theme') == 'dark' %}selected{% endif %}>Тёмная</option>
+          </select>
+          <span class="hint">Применяется сразу; на других устройствах — при первом заходе.</span>
+        </div>
+        <div class="field">
+          <span class="lbl">Плотность</span>
+          <select name="density">
+            <option value="comfortable" {% if val('density') == 'comfortable' %}selected{% endif %}>Просторно</option>
+            <option value="normal" {% if val('density') == 'normal' %}selected{% endif %}>Обычно</option>
+            <option value="compact" {% if val('density') == 'compact' %}selected{% endif %}>Плотно</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel collapsible" data-panel="form">
+    {{ head('form', 'Форма нового проекта', 'скрытое доступно по кнопке «Дополнительно»') }}
+    <div class="panel-body" {% if not open["form"] %}hidden{% endif %}>
+      <p class="hint" style="margin: 0 0 14px">
+        Всё перечисленное здесь уже задано выше. Поле, которое просто повторяет
+        настройку, удлиняет форму и заставляет заново решать решённое — поэтому
+        по умолчанию такие поля скрыты.
+      </p>
+      <div class="checks">
+        <label class="check">
+          <input type="checkbox" name="show_key_field" {{ checked('show_key_field') }}>
+          <span>Ключ проекта</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="show_version_field" {{ checked('show_version_field') }}>
+          <span>Начальная версия</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="show_icon_fields" {{ checked('show_icon_fields') }}>
+          <span>Фон иконки и масштаб логотипа</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="show_category_field" {{ checked('show_category_field') }}>
+          <span>Категория</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="show_keystore_fields" {{ checked('show_keystore_fields') }}>
+          <span>Пароль хранилища и alias ключа</span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Сохранить</button>
+    <a class="btn btn-ghost" href="/">К проектам</a>
+    <div class="spacer"></div>
+    <span class="hint">Уже созданные проекты и ключи не меняются.</span>
+  </div>
+</form>
+
+<div class="note note-warn">
+  Мастер-ключ шифрования, адреса базы и Redis, токен бота настраиваются только
+  в <span class="mono">.env</span> и недоступны отсюда намеренно: если бы ключ шифрования
+  можно было менять из веба, захват веба означал бы расшифровку всех паролей подписи.
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Живое превью DN: видно, что уйдёт в сертификат, до сохранения
+  const preview = document.getElementById('dn-preview');
+  const parts = ['dn_org_unit', 'dn_organization', 'dn_city', 'dn_state', 'dn_country'];
+
+  // Пустое поле в превью показывается как «случайно» — так видно, что именно
+  // будет отличаться от ключа к ключу
+  function updatePreview() {
+    const get = (n, label) => document.querySelector(`[name="${n}"]`).value.trim() || label;
+    preview.textContent =
+      `CN=Название приложения, OU=${get('dn_org_unit', '‹случайно›')}, ` +
+      `O=${get('dn_organization', '‹случайно›')}, L=${get('dn_city', '‹случайно›')}, ` +
+      `ST=${get('dn_state', '‹случайно›')}, ` +
+      `C=${get('dn_country', '‹сл›').toUpperCase()}`;
+  }
+
+  for (const name of parts) {
+    document.querySelector(`[name="${name}"]`).addEventListener('input', updatePreview);
+  }
+
+  // Тема меняется на глазах, а не после сохранения: иначе выбор в списке
+  // выглядит сломанным — форма сохранена, а страница осталась прежней,
+  // потому что на этом устройстве действует значение из localStorage.
+  document.querySelector('[name="theme"]').addEventListener('change', (event) => {
+    window.applyTheme(event.target.value);
+  });
+</script>
+{% endblock %}
